@@ -106,7 +106,7 @@
 <dialog id="dirModal" class="dir">
   <form method="dialog" class="modal">
     <div class="mhead"><span>Community directory entry</span><button value="cancel" class="tight">Close</button></div>
-    <p class="hint">The <a href="https://synthux-academy.github.io/community-instruments/" target="_blank">Synthux community directory</a> lists firmware for Synthux instruments, one small JSON file per project. This one is built from the Firmware tab: name, author, repository and author link.</p>
+    <p class="hint">The <a href="https://synthux-academy.github.io/community-instruments/" target="_blank">Synthux community directory</a> lists firmware for Synthux instruments, one small JSON file per project. This one is built from the Firmware tab: name, author, repository, author link and the Library card's tags.</p>
     <label class="cap" for="dirId">Entry id (also the file name)</label>
     <input id="dirId" autocomplete="off" spellcheck="false">
     <label class="cap" for="dirDesc">One-line description <span id="dirCount"></span></label>
@@ -1301,9 +1301,25 @@ $('shareBtn').onclick=async()=>{
    ============================================================ */
 const oneLine=t=>String(t||'').replace(/\s+/g,' ').trim();
 let dirList=[], dirErr=false;
-function dirEntry(id=$('dirId').value.trim(), desc=$('dirDesc').value){
-  const fw=doc.firmware, url=String(fw.authorUrl||'').trim();
+/* the directory's entry for this firmware's repository */
+const dirListed=()=>dirList.find(x=>x.repo===normRepo(doc.firmware.repo) && x.platform==='touch');
+/* The entry's tags: the directory's slugs (its schema's enum, TAG_SUGGEST in lowercase), up to 4. From the Library
+   card's tags, or the listed entry's when the card has none. drop: the card's tags the entry leaves out. */
+const DIR_TAGS=4;
+function entryTags(listed){
+  const keep=[], drop=[], slug=t=>TAG_SUGGEST.some(x=>tagKey(x)===tagKey(t))? tagKey(t) : '';
+  const mine=doc.listing?.tags||[];
+  if(!mine.length) return {keep:(Array.isArray(listed?.tags)? listed.tags : []).map(slug).filter(Boolean).slice(0,DIR_TAGS), drop};
+  for(const t of mine){
+    const k=slug(t);
+    if(k && !keep.includes(k) && keep.length<DIR_TAGS) keep.push(k); else if(!keep.includes(k)) drop.push(t);
+  }
+  return {keep, drop};
+}
+function dirEntry(id=$('dirId').value.trim(), desc=$('dirDesc').value, listed=dirListed()){
+  const fw=doc.firmware, url=String(fw.authorUrl||'').trim(), tags=entryTags(listed).keep;
   const e={schema_version:1, id, name:oneLine(fw.name), description:oneLine(desc), author:{name:oneLine(fw.author)}, repo:normRepo(fw.repo), platform:'touch'};
+  if(tags.length) e.tags=tags;
   if(url) e.author.url=url;
   return e;
 }
@@ -1322,15 +1338,16 @@ function dirProblems(e, listed){
   if(taken) p.push(`Id: "${e.id}" is already used by ${taken.name}. Pick another.`);
   return p;
 }
-/* laid out like the directory's own files: one field per line, author on one line */
-const dirJSON=e=>'{\n'+Object.entries(e).map(([k,v])=>`  ${JSON.stringify(k)}: `+(k==='author'? '{ '+Object.entries(v).map(([a,b])=>`${JSON.stringify(a)}: ${JSON.stringify(b)}`).join(', ')+' }' : JSON.stringify(v))).join(',\n')+'\n}\n';
+/* laid out like the directory's own files: one field per line, author on one line, a list on one line */
+const dirJSON=e=>'{\n'+Object.entries(e).map(([k,v])=>`  ${JSON.stringify(k)}: `+(k==='author'? '{ '+Object.entries(v).map(([a,b])=>`${JSON.stringify(a)}: ${JSON.stringify(b)}`).join(', ')+' }' : Array.isArray(v)? '['+v.map(x=>JSON.stringify(x)).join(', ')+']' : JSON.stringify(v))).join(',\n')+'\n}\n';
 function dirUpdate(){
-  const e=dirEntry(), listed=dirList.find(x=>x.repo===e.repo && x.platform==='touch'), probs=dirProblems(e,listed), json=dirJSON(e);
+  const listed=dirListed(), e=dirEntry(undefined, undefined, listed), probs=dirProblems(e,listed), json=dirJSON(e), drop=entryTags(listed).drop;
   $('dirCount').textContent=`· ${e.description.length} / 200`;
   $('dirJson').textContent=json;
   const msg= listed? `Already listed as projects/${listed.id}.json. Copy the JSON, then paste it over that file on GitHub.`
     : `Ready. The pull request button opens GitHub with projects/${e.id}.json filled in; GitHub makes a fork for you first if you need one.`;
   $('dirStatus').replaceChildren(probs.length? el('ul',{className:'dirmsg'},...probs.map(t=>el('li',{textContent:t}))) : el('p',{className:'dirok',textContent:msg}),
+    ...(drop.length? [el('p',{className:'dirok',textContent:`Not in the entry: ${drop.join(', ')}. The directory takes up to ${DIR_TAGS} tags from its list: ${TAG_SUGGEST.join(', ')}. The Library card keeps them.`})] : []),
     ...(dirErr? [el('p',{className:'dirok',textContent:'The directory could not be reached, so duplicates were not checked. The pull request check will do that.'})] : []));
   $('dirPR').textContent= listed? 'Edit on GitHub…' : 'Open pull request…';
   $('dirPR').disabled=$('dirSave').disabled=probs.length>0;
@@ -1343,7 +1360,7 @@ $('dirBtn').onclick=async()=>{
   $('dirId').value=slug(); $('dirDesc').value=oneLine(doc.firmware.description);
   dirUpdate(); $('dirModal').showModal();
   try{ dirList=await loadDirectory(); dirErr=false; }catch(e){ dirErr=true; }
-  const listed=dirList.find(x=>x.repo===normRepo(doc.firmware.repo) && x.platform==='touch');
+  const listed=dirListed();
   if(listed && $('dirId').value===slug()) $('dirId').value=listed.id;   // unless it was already edited
   dirUpdate();
 };
@@ -1418,9 +1435,9 @@ function readmeMD(id, img, o){
 }
 /* what the kit holds right now, and why the directory entry may be left out */
 function kitState(){
-  const o=kitOpts(), repo=normRepo(doc.firmware.repo), listed=dirList.find(x=>x.repo===repo && x.platform==='touch');
+  const o=kitOpts(), listed=dirListed();
   const id= listed? listed.id : slug(), img=`docs/${id}-controls.png`;
-  const entry=dirEntry(id, doc.firmware.description), probs=dirProblems(entry, listed);
+  const entry=dirEntry(id, doc.firmware.description, listed), probs=dirProblems(entry, listed);
   return {o, id, img, listed, entry, probs, readme:readmeMD(id,img,o)};
 }
 function howTo(k){

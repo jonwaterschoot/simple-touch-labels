@@ -29,7 +29,13 @@ function communityDoc(p){
   const d=emptyDoc(), a=p.author||{};
   Object.assign(d.firmware, {name:String(p.name).slice(0,LIMITS.name), author:String(a.name||'').slice(0,LIMITS.author),
     description:String(p.description||'').slice(0,LIMITS.desc), repo:p.repo, authorUrl:safeHttps(a.url)});
+  useDirTags(d, p);
   return d;
+}
+/* The directory's tags (lowercase slugs) as the card's, in their usual spelling. They replace the label file's
+   listing.tags, which counts only for an entry without tags. */
+function useDirTags(d, p){
+  const t=tagsOf(p.tags); if(t.length) d.listing={...(d.listing||{}), tags:t};
 }
 
 /* A repository as a directory entry: its own entry if the directory lists it, else its name and owner from the URL */
@@ -150,6 +156,7 @@ async function readRepoNow(p){
     const d=await labelDocOf(lf.text, p.repo, path=>repoFaceplate(p.repo, path));
     if(d){
       for(const k of ['name','author','description','repo','authorUrl']) if(!d.firmware[k].trim()) d.firmware[k]=base.firmware[k];
+      useDirTags(d, p);
       return {doc:d, source:'file', files:[lf]};
     }
   }
@@ -444,12 +451,18 @@ const YOUTUBE_RE = /^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?(?:\S*&)
 /* ============================================================
    THE FIRMWARE CARDS: the library's home and the designer's preview of one. A card's text is other people's, so it is
    escaped here, and its colours, links and paths pass only as plain values.
-   o = {themes (a design's themes), known (tag spellings in use), file(path, ext) → the address of a repository file}
+   o = {themes (a design's themes), known (tag spellings in use), file(path, ext) → the address of a repository file,
+   collections (a Map of a collection's title by its id, from the index)}
+   A card from the index (scripts/community-index.mjs) has its tags as `tags`: the directory's, else the label file's.
+   The designer's preview has only the listing's.
    ============================================================ */
 const LABELS_FROM = {file:'Labels by the creator', readme:'Labels read from the README', none:'No labels yet'};
 const cardTags = (c,L) => [c.play&&'Play', c.live&&'Live link', c.oled&&'OLED', L.video&&'Video', L.audio&&'Sound', LABELS_FROM[c.labels], c.release&&[c.release.tag,c.release.date].filter(Boolean).join(' · ')].filter(Boolean);
+const cardOwnTags = (c,L) => Array.isArray(c.tags)? tagsOf(c.tags) : L.tags||[];
+/* the collections a card is in, as {id, title}: only those the index names (o.collections, a Map) */
+const cardColls = (c,o) => !(o.collections instanceof Map)? [] : (Array.isArray(c.collections)? c.collections : []).filter(id=>o.collections.has(id)).map(id=>({id, title:o.collections.get(id)}));
 /* every tag in a community index, in its order: the spellings in use */
-const indexTags = cards => cards.flatMap(c=>listingOf(c && c.listing)?.tags||[]);
+const indexTags = cards => cards.flatMap(c=>c? cardOwnTags(c, {}) : []);
 /* a file in the firmware's repository, as its raw address */
 function repoRaw(repo, path, ext){
   const r=repoFilePath(path, ext) && repoParts(repo);
@@ -474,10 +487,10 @@ function cardThumb(c, themes){
 /* a card's picture and text: the same in the small card and at the head of the open card's row */
 function cardInner(p, c, o){
   const L=listingOf(c.listing)||{}, img= L.image? o.file(L.image, LISTING_EXT.image) : '', by=p.author?.name||'';
-  const own=(L.tags||[]).map(t=>tagSpelling(t,o.known)), tags=cardTags(c,L);
-  return {keys:own.map(tagKey).join(' '), html:`<span class="pic">${img? `<img src="${escAttr(img)}" alt="" loading="lazy">` : cardThumb(c, o.themes)}</span>`
+  const own=cardOwnTags(c,L).map(t=>tagSpelling(t,o.known)), tags=cardTags(c,L), colls=cardColls(c,o);
+  return {keys:own.map(tagKey).join(' '), colls:colls.map(x=>x.id).join(' '), html:`<span class="pic">${img? `<img src="${escAttr(img)}" alt="" loading="lazy">` : cardThumb(c, o.themes)}</span>`
     +`<span class="body"><b>${esc(p.name)}</b>${by? `<span class="by">${esc(by)}</span>` : ''}${p.description? `<span class="txt">${esc(p.description)}</span>` : ''}`
-    +(own.length||tags.length? `<span class="tags">${own.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}${tags.map(t=>`<span>${esc(t)}</span>`).join('')}</span>` : '')+'</span>'};
+    +(colls.length||own.length||tags.length? `<span class="tags">${colls.map(x=>`<span class="coll">${esc(x.title)}</span>`).join('')}${own.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}${tags.map(t=>`<span>${esc(t)}</span>`).join('')}</span>` : '')+'</span>'};
 }
 /* links that open in a new tab; outside the card's button, which can't hold them */
 const linksHTML = list => list.map(l=>`<a href="${escAttr(l.url)}" target="_blank" rel="noopener">${esc(linkName(l))} ↗</a>`).join('');
@@ -485,7 +498,7 @@ const linksHTML = list => list.map(l=>`<a href="${escAttr(l.url)}" target="_blan
 const CARD_LINKS = 2;
 function cardHTML(p, c, o){
   const i=cardInner(p,c,o), ln=cardLinks(p.repo, listingOf(c.listing)).slice(0,CARD_LINKS);
-  return `<article class="fwcard" data-id="${escAttr(p.id)}" data-tags="${escAttr(i.keys)}"><button type="button" class="fwsum" aria-expanded="false">${i.html}</button>`
+  return `<article class="fwcard" data-id="${escAttr(p.id)}" data-tags="${escAttr(i.keys)}" data-colls="${escAttr(i.colls)}"><button type="button" class="fwsum" aria-expanded="false">${i.html}</button>`
     +(ln.length? `<div class="fwlinks">${linksHTML(ln)}</div>` : '')+'</article>';
 }
 /* A listing's videos and sounds, each with its description. A YouTube video is a still with a play button (the still

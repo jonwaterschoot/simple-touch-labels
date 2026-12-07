@@ -96,10 +96,14 @@
     "font": { "type": "object" },
     "view": { "type": "object" },
     "listing": {
-      "description": "The firmware's card in the library: tags, a card image (a file in the repository), videos and sounds (each a link or a file in the repository, with an optional description), and up to 4 links shown after the repository.",
+      "description": "The firmware's card in the library: a card image (a file in the repository), videos and sounds (each a link or a file in the repository, with an optional description), and up to 4 links shown after the repository.",
       "type": "object",
       "properties": {
-        "tags": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 24 } },
+        "tags": {
+          "description": "Deprecated. The library shows the community directory entry's tags, and reads these only for an entry without them.",
+          "deprecated": true,
+          "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 24 }
+        },
         "image": { "type": "string" },
         "video": { "$ref": "#/$defs/media" },
         "audio": { "$ref": "#/$defs/media" },

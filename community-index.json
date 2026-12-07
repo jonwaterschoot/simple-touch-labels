@@ -1,5 +1,6 @@
 {
   "format": "simple-touch-index/1",
+  "collections": [],
   "firmware": [
     {
       "id": "degenerator",
@@ -8,7 +9,7 @@
       "authorUrl": "https://codeberg.org/johantv",
       "description": "A layered stereo looper for the Synthux Simple Touch 2 that lets you irreversibly degrade recorded material, inspired by Basinski's Disintegration Loops.",
       "repo": "https://codeberg.org/johantv/Touch-Degenerator",
-      "labels": "readme",
+      "labels": "none",
       "release": {
         "tag": "v1.0.0",
         "date": "2026-10-05",
@@ -45,6 +46,9 @@
       "authorUrl": "https://github.com/jonwaterschoot",
       "description": "A Synthux Simple Touch firmware based on Mutable Instruments Plaits (Émilie Gillet, MIT License): a 7-voice touch synth plus a 16-step generative drum sequencer, playable at the same time.",
       "repo": "https://github.com/jonwaterschoot/TouchPlaited",
+      "tags": [
+        "Synth"
+      ],
       "labels": "file",
       "version": "1.9.0",
       "play": true,
@@ -53,9 +57,6 @@
       "look": true,
       "modes": 3,
       "listing": {
-        "tags": [
-          "Synth"
-        ],
         "audio": [
           {
             "src": "media/Touchplaited_demo.mp3"
@@ -121,6 +122,10 @@
       "authorUrl": "https://github.com/jonwaterschoot",
       "description": "Generative plinks and pads for the Synthux Simple Touch. Pad touches, hand distance and the noise from plants or wires drive the notes.",
       "repo": "https://github.com/jonwaterschoot/TouchSpore",
+      "tags": [
+        "Generative",
+        "Ambient"
+      ],
       "labels": "file",
       "version": "0.2.0",
       "play": true,
@@ -128,10 +133,6 @@
       "oled": true,
       "look": true,
       "listing": {
-        "tags": [
-          "Generative",
-          "Ambient"
-        ],
         "video": [
           {
             "src": "https://youtu.be/LsLw1mzLUBw",
@@ -174,15 +175,15 @@
       "authorUrl": "https://github.com/jonwaterschoot",
       "description": "A Jaap Vink style feedback instrument for the Synthux Simple Touch: a self-regulating delay, ring-mod and reverb loop that keeps itself moving, played from the pads.",
       "repo": "https://github.com/jonwaterschoot/TouchVink",
+      "tags": [
+        "FX"
+      ],
       "labels": "file",
       "version": "0.2",
       "play": true,
       "oled": true,
       "look": true,
       "listing": {
-        "tags": [
-          "FX"
-        ],
         "video": [
           {
             "src": "https://www.youtube.com/shorts/zW_fxw2P43o",

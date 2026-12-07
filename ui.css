@@ -710,6 +710,8 @@ button.lbl { min-width:8.5em; text-align:center; }
 .fwhead .fwact { margin-top:6px; }
 .fwhead .tags span { font-size:11px; border:1px solid var(--hair); padding:1px 6px; }
 .fwsum .tags .tag, .fwhead .tags .tag, .cardinfo .tags .tag { background:var(--active); border-color:var(--active); color:#fff; }
+/* a collection the firmware is in, such as Residency 2026 (cardColls, community.js) */
+.fwsum .tags .coll, .fwhead .tags .coll { border-color:var(--kicker); color:var(--kicker); font-weight:600; }
 .fwfilter { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:12px; }
 .fwfilter button[aria-pressed="true"] { background:var(--active); border-color:var(--active); color:#fff; }
 /* an open card's videos and sounds: a row of the grid, under the card's own row (placeDetail, index.html) */

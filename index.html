@@ -331,13 +331,16 @@ $('pngBtn').onclick=()=>{
    (pushState of the address as it is; the code that follows rewrites the new entry). popstate draws what the address names. */
 let popping=false;
 const leave=()=>{ if(!popping) history.pushState(null,'',location.href); };
-let cardIndex=null, cardIdx={}, cardKnown=[];
+let cardIndex=null, cardIdx={}, cardKnown=[], cardColl=new Map();
 const loadIndex = () => cardIndex ||= fetch('community-index.json').then(r=>r.ok? r.json() : {})
   .then(d=>{
     const list=(Array.isArray(d.firmware)? d.firmware : []).filter(c=>c && typeof c.id==='string');
     cardIdx=Object.fromEntries(list.map(c=>[c.id,c])); cardKnown=indexTags(list);
+    // the directory's collections (such as Residency 2026): title by id
+    cardColl=new Map((Array.isArray(d.collections)? d.collections : []).filter(c=>c && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(c.id||'') && typeof c.title==='string' && c.title.trim())
+      .map(c=>[c.id, c.title.trim().slice(0,80)]));
   }).catch(()=>{});
-const cardOpt = p => ({themes:LIB_DESIGN.themes, known:cardKnown, file:(path,ext)=>repoRaw(p.repo,path,ext)});
+const cardOpt = p => ({themes:LIB_DESIGN.themes, known:cardKnown, collections:cardColl, file:(path,ext)=>repoRaw(p.repo,path,ext)});
 function cardDetail(p, c){
   const box=document.createElement('section'); box.className='fwdetail'; box.dataset.id=p.id; box.setAttribute('aria-label',p.name);
   const media=mediaHTML(p.name, c, cardOpt(p));
@@ -385,11 +388,13 @@ function openCard(p, from='click'){
   // the card's button is hidden now: the keyboard goes on from the row's first button
   if(from==='click') d.querySelector('[data-open]').focus({preventScroll:true});
 }
-/* the tag row above the cards: one tag at a time, '' for all */
-function cardFilter(key){
-  UI.tag=key;
-  $('cards').querySelectorAll('[data-tag]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tag===key)));
-  $('cards').querySelectorAll('.fwcard').forEach(a=>{ a.hidden=!!key && !a.dataset.tags.split(' ').includes(key); });
+/* the rows above the cards: one collection (kind 'coll') and one tag ('tag') at a time, '' for all. Both apply. */
+function cardFilter(kind, key){
+  UI[kind]=key;
+  $('cards').querySelectorAll(`[data-${kind}]`).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[kind]===key)));
+  const cards=[...$('cards').querySelectorAll('.fwcard')];
+  for(const a of cards) a.hidden=(!!UI.coll && !a.dataset.colls.split(' ').includes(UI.coll)) || (!!UI.tag && !a.dataset.tags.split(' ').includes(UI.tag));
+  $('noCards').hidden=cards.some(a=>!a.hidden);
   if($('cards').querySelector('.fwcard.open[hidden]')) closeCards();
   placeDetail();
 }
@@ -409,16 +414,19 @@ async function showCards(on, keep=false){
   cardsHead(); if(!keep) history.replaceState(null,'',location.pathname);
   await loadIndex(); const list=UI.community||[];
   if(!UI.cards) return;
-  const tags=[...new Map(cardKnown.map(t=>[tagKey(t), tagSpelling(t,cardKnown)])).entries()].filter(([k])=>list.some(p=>(listingOf(cardIdx[p.id]?.listing)?.tags||[]).some(t=>tagKey(t)===k)));
-  $('cards').innerHTML= list.length? (tags.length? `<div class="fwfilter" role="group" aria-label="Tag"><span class="cap">Tag</span><button type="button" class="tight" data-tag="" aria-pressed="true">All</button>${tags.map(([k,t])=>`<button type="button" class="tight" data-tag="${escAttr(k)}" aria-pressed="false">${esc(t)}</button>`).join('')}</div>` : '')
+  const tags=[...new Map(cardKnown.map(t=>[tagKey(t), tagSpelling(t,cardKnown)])).entries()].filter(([k])=>list.some(p=>cardOwnTags(cardIdx[p.id]||{},{}).some(t=>tagKey(t)===k)));
+  const colls=[...cardColl].filter(([id])=>list.some(p=>(cardIdx[p.id]?.collections||[]).includes(id)));
+  const row=(name, kind, items)=> !items.length? '' : `<div class="fwfilter" role="group" aria-label="${name}"><span class="cap">${name}</span><button type="button" class="tight" data-${kind}="" aria-pressed="true">All</button>${items.map(([k,t])=>`<button type="button" class="tight" data-${kind}="${escAttr(k)}" aria-pressed="false">${esc(t)}</button>`).join('')}</div>`;
+  $('cards').innerHTML= list.length? row('Collection','coll',colls)+row('Tag','tag',tags)
       +`<div class="fwcards">${list.map(p=>cardHTML(p, cardIdx[p.id]||{}, cardOpt(p))).join('')}</div>`
-      +'<p class="hint">Releases and labels are from a daily snapshot. Open a manual to read its repository again.</p>'
+      +'<p class="hint" id="noCards" hidden>No firmware in this collection has this tag. Choose All in one of the rows.</p>'
+      +'<p class="hint">Collections, tags, releases and labels are from a daily snapshot. Open a manual to read its repository again.</p>'
     : '<p class="hint">The community directory could not be read. Check the connection and load the page again.</p>';
-  UI.tag='';
+  UI.tag=UI.coll='';
 }
 $('cardsBtn').onclick=()=>showCards(!UI.cards);
 $('cards').onclick=e=>{
-  const f=e.target.closest('[data-tag]'); if(f){ cardFilter(f.dataset.tag); return; }
+  const f=e.target.closest('[data-tag], [data-coll]'); if(f){ const kind='coll' in f.dataset? 'coll' : 'tag'; cardFilter(kind, f.dataset[kind]); return; }
   const at=e.target.closest('.fwcard, .fwdetail'), p=at && (UI.community||[]).find(x=>x.id===at.dataset.id);
   if(!p) return;
   if(e.target.closest('[data-open]')){ pick('community',p); return; }
