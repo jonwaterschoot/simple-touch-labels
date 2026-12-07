@@ -203,7 +203,7 @@ async function pick(src, proj=null, keepTheme=false){
   }
   else if(proj){
     doc=communityDoc(proj); V.ref='sx'; setFaceplate(''); update();   // the entry at once; its labels follow
-    $('busy').textContent='Reading '+repoShort(proj.repo)+'…';
+    $('busy').textContent='Reading '+sourceShort(proj.repo, proj.path)+'…';
     const r=await readRepo(proj); if(UI.proj!==proj) return;   // another pick meanwhile
     $('busy').textContent=''; doc=r.doc; UI.read=r;
     V.ref= r.source==='file'? '' : 'sx';   // controls without a label show their Synthux names
@@ -253,17 +253,18 @@ function noticeHTML(editHref){
 }
 /* The creator's own page for a community firmware, best first: a link-only build's page in the label file, the
    snapshot's site (community-index.json: Pages, a Pages address in the README, the repository's website field),
-   a Pages address in the README read here */
+   a Pages address in the README read here. In a folder of a shared repository, the owner's Pages belong to all of
+   its firmwares, so only the label file's page counts. */
 function ownSite(P){
   if(!P) return '';
   const e=doc.emulator, r=UI.read;
-  return (e && e.embed==='link-only' && e.url) || safeHttps(cardIdx[P.id]?.site||'') || (r? r.files.map(f=>pagesLink(P.repo,f.text)).find(Boolean)||'' : '');
+  return (e && e.embed==='link-only' && e.url) || safeHttps(cardIdx[P.id]?.site||'') || (r && !P.path? r.files.map(f=>pagesLink(P.repo,f.text)).find(Boolean)||'' : '');
 }
-/* under the description: the creator's page, the repository and the label file's links. With labels not by the
-   creator, a line on where the full manual is. */
-function topInfo(P, repo){
+/* under the description: the creator's page, the repository (or the firmware's folder) and the label file's links.
+   With labels not by the creator, a line on where the full manual is. */
+function topInfo(P, repo, dir){
   const site=ownSite(P), bare=u=>u.replace(/\/+$/,'').toLowerCase();
-  const all=[...(site? [{url:site, text:'Creator\'s page'}] : []), ...cardLinks(repo, isFw()? doc.listing : null)];
+  const all=[...(site? [{url:site, text:'Creator\'s page'}] : []), ...cardLinks(repo, isFw()? doc.listing : null, dir)];
   const links=all.filter((l,i)=>all.findIndex(x=>bare(x.url)===bare(l.url))===i);
   $('topLinks').hidden=!links.length; $('topLinks').innerHTML=linksHTML(links);
   const r=UI.read, auto=!!P && !!r && r.source!=='file', note=$('siteNote');
@@ -293,9 +294,10 @@ function update(){
   $('title').textContent= pv? 'Preview · '+(fw.name||'your manual') : P? fw.name : isFw()? (fw.name||EXAMPLES[UI.src].label)+' manual' : 'Simple Touch control map';
   $('intro').textContent= isFw()? [fw.description, fw.author&&'By '+fw.author+'.'].filter(Boolean).join(' ')||'Firmware for the Simple Touch.' : INTRO[UI.src];
   const repo= P? P.repo : pv? (REPO_RE.test(fw.repo||'')? fw.repo : '') : EXAMPLES[UI.src]&&EXAMPLES[UI.src].repo;
+  const dir= !repo? '' : P? P.path||'' : pv && FOLDER_RE.test(fw.path||'')? fw.path : '';   // the firmware's folder in a shared repository
   $('flashBtn').hidden=!isFw();
-  $('flashBtn').onclick=()=>openFlash({name:fw.name||'', repo});
-  const src=[...(repo?[[repo,repoShort(repo)+' · source and firmware']]:[]), ...(isFw()? cardLinks('', doc.listing).filter(l=>l.url!==repo).map(l=>[l.url, linkName(l)]) : []), ...(P?[[COMMUNITY.page,'Synthux community directory']]:[]), ...(SOURCES[UI.src]||[]), PIN_SHEET, ['https://bartali.nl/touch-fx-manual.html','Panel drawing · by Roey Tsemah (Synthux Academy), via Fabio Bartali']];
+  $('flashBtn').onclick=()=>openFlash({name:fw.name||'', repo, path:dir});
+  const src=[...(repo?[[sourceUrl(repo,dir),sourceShort(repo,dir)+' · source and firmware']]:[]), ...(isFw()? cardLinks('', doc.listing).filter(l=>l.url!==repo).map(l=>[l.url, linkName(l)]) : []), ...(P?[[COMMUNITY.page,'Synthux community directory']]:[]), ...(SOURCES[UI.src]||[]), PIN_SHEET, ['https://bartali.nl/touch-fx-manual.html','Panel drawing · by Roey Tsemah (Synthux Academy), via Fabio Bartali']];
   // labels by the creator need no warning: that note waits behind the i beside the name
   const byCreator=!!P && UI.read?.source==='file', nt=$('notice');
   nt.hidden=(!P&&!pv)||byCreator;
@@ -306,9 +308,9 @@ function update(){
     +(UI.src==='pd'?'<figure class="pdfig"><figcaption class="cap">simple_touch_template.pd</figcaption><img src="assets/simple_touch_pd.png" alt="Screenshot of the simple_touch_template Plugdata patch"></figure>':'');
   Play.table();
   const notes=$('notes'); notes.hidden=!(fw.notes||'').trim(); notes.innerHTML=md2html(fw.notes);
-  topInfo(P, repo||'');
-  cardInfo(P, pv, repo||'');
-  readmeSection(repo);
+  topInfo(P, repo||'', dir);
+  cardInfo(P, pv, repo||'', dir);
+  readmeSection(repo, dir);
   $('editLink').href=editHref;
   if(UI.cards){ cardsHead(); return; }
   const url=new URL(location.href); url.search= P? `?community=${encodeURIComponent(P.id)}&${view}` : pv? `?preview&${view}` : `?src=${UI.src}&${view}`; history.replaceState(null,'',url);
@@ -331,18 +333,21 @@ $('pngBtn').onclick=()=>{
    (pushState of the address as it is; the code that follows rewrites the new entry). popstate draws what the address names. */
 let popping=false;
 const leave=()=>{ if(!popping) history.pushState(null,'',location.href); };
-let cardIndex=null, cardIdx={}, cardKnown=[];
+let cardIndex=null, cardIdx={}, cardKnown=[], cardColl=new Map();
 const loadIndex = () => cardIndex ||= fetch('community-index.json').then(r=>r.ok? r.json() : {})
   .then(d=>{
     const list=(Array.isArray(d.firmware)? d.firmware : []).filter(c=>c && typeof c.id==='string');
     cardIdx=Object.fromEntries(list.map(c=>[c.id,c])); cardKnown=indexTags(list);
+    // the directory's collections (such as Residency 2026): title by id
+    cardColl=new Map((Array.isArray(d.collections)? d.collections : []).filter(c=>c && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(c.id||'') && typeof c.title==='string' && c.title.trim())
+      .map(c=>[c.id, c.title.trim().slice(0,80)]));
   }).catch(()=>{});
-const cardOpt = p => ({themes:LIB_DESIGN.themes, known:cardKnown, file:(path,ext)=>repoRaw(p.repo,path,ext)});
+const cardOpt = p => ({themes:LIB_DESIGN.themes, known:cardKnown, collections:cardColl, file:(path,ext)=>repoRaw(p.repo,path,ext,p.path)});
 function cardDetail(p, c){
   const box=document.createElement('section'); box.className='fwdetail'; box.dataset.id=p.id; box.setAttribute('aria-label',p.name);
   const media=mediaHTML(p.name, c, cardOpt(p));
   box.innerHTML=`<div class="fwhead">${cardInner(p, c, cardOpt(p)).html}</div>`
-    +`<div class="fwact"><button type="button" class="primary" data-open>Open the manual</button>${linksHTML(cardLinks(p.repo, listingOf(c.listing)))}</div>`
+    +`<div class="fwact"><button type="button" class="primary" data-open>Open the manual</button>${linksHTML(cardLinks(p.repo, listingOf(c.listing), p.path))}</div>`
     +(media? `<div class="media">${media}</div>` : '<p class="hint">No video or sound for this firmware yet.</p>');
   box.querySelector('.fwhead .body').append(box.querySelector('.fwact'));   // the buttons under the card's text
   return box;
@@ -385,11 +390,13 @@ function openCard(p, from='click'){
   // the card's button is hidden now: the keyboard goes on from the row's first button
   if(from==='click') d.querySelector('[data-open]').focus({preventScroll:true});
 }
-/* the tag row above the cards: one tag at a time, '' for all */
-function cardFilter(key){
-  UI.tag=key;
-  $('cards').querySelectorAll('[data-tag]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tag===key)));
-  $('cards').querySelectorAll('.fwcard').forEach(a=>{ a.hidden=!!key && !a.dataset.tags.split(' ').includes(key); });
+/* the rows above the cards: one collection (kind 'coll') and one tag ('tag') at a time, '' for all. Both apply. */
+function cardFilter(kind, key){
+  UI[kind]=key;
+  $('cards').querySelectorAll(`[data-${kind}]`).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[kind]===key)));
+  const cards=[...$('cards').querySelectorAll('.fwcard')];
+  for(const a of cards) a.hidden=(!!UI.coll && !a.dataset.colls.split(' ').includes(UI.coll)) || (!!UI.tag && !a.dataset.tags.split(' ').includes(UI.tag));
+  $('noCards').hidden=cards.some(a=>!a.hidden);
   if($('cards').querySelector('.fwcard.open[hidden]')) closeCards();
   placeDetail();
 }
@@ -409,16 +416,19 @@ async function showCards(on, keep=false){
   cardsHead(); if(!keep) history.replaceState(null,'',location.pathname);
   await loadIndex(); const list=UI.community||[];
   if(!UI.cards) return;
-  const tags=[...new Map(cardKnown.map(t=>[tagKey(t), tagSpelling(t,cardKnown)])).entries()].filter(([k])=>list.some(p=>(listingOf(cardIdx[p.id]?.listing)?.tags||[]).some(t=>tagKey(t)===k)));
-  $('cards').innerHTML= list.length? (tags.length? `<div class="fwfilter" role="group" aria-label="Tag"><span class="cap">Tag</span><button type="button" class="tight" data-tag="" aria-pressed="true">All</button>${tags.map(([k,t])=>`<button type="button" class="tight" data-tag="${escAttr(k)}" aria-pressed="false">${esc(t)}</button>`).join('')}</div>` : '')
+  const tags=[...new Map(cardKnown.map(t=>[tagKey(t), tagSpelling(t,cardKnown)])).entries()].filter(([k])=>list.some(p=>cardOwnTags(cardIdx[p.id]||{},{}).some(t=>tagKey(t)===k)));
+  const colls=[...cardColl].filter(([id])=>list.some(p=>(cardIdx[p.id]?.collections||[]).includes(id)));
+  const row=(name, kind, items)=> !items.length? '' : `<div class="fwfilter" role="group" aria-label="${name}"><span class="cap">${name}</span><button type="button" class="tight" data-${kind}="" aria-pressed="true">All</button>${items.map(([k,t])=>`<button type="button" class="tight" data-${kind}="${escAttr(k)}" aria-pressed="false">${esc(t)}</button>`).join('')}</div>`;
+  $('cards').innerHTML= list.length? row('Collection','coll',colls)+row('Tag','tag',tags)
       +`<div class="fwcards">${list.map(p=>cardHTML(p, cardIdx[p.id]||{}, cardOpt(p))).join('')}</div>`
-      +'<p class="hint">Releases and labels are from a daily snapshot. Open a manual to read its repository again.</p>'
+      +'<p class="hint" id="noCards" hidden>No firmware in this collection has this tag. Choose All in one of the rows.</p>'
+      +'<p class="hint">Collections, tags, releases and labels are from a daily snapshot. Open a manual to read its repository again.</p>'
     : '<p class="hint">The community directory could not be read. Check the connection and load the page again.</p>';
-  UI.tag='';
+  UI.tag=UI.coll='';
 }
 $('cardsBtn').onclick=()=>showCards(!UI.cards);
 $('cards').onclick=e=>{
-  const f=e.target.closest('[data-tag]'); if(f){ cardFilter(f.dataset.tag); return; }
+  const f=e.target.closest('[data-tag], [data-coll]'); if(f){ const kind='coll' in f.dataset? 'coll' : 'tag'; cardFilter(kind, f.dataset[kind]); return; }
   const at=e.target.closest('.fwcard, .fwdetail'), p=at && (UI.community||[]).find(x=>x.id===at.dataset.id);
   if(!p) return;
   if(e.target.closest('[data-open]')){ pick('community',p); return; }
@@ -439,14 +449,14 @@ addEventListener('popstate', async()=>{
 });
 /* under a community manual: the tags, videos and sounds of its label file's listing block. Drawn again only when
    they change, so a theme or mode change leaves a playing video alone. */
-function cardInfo(P, pv, repo){
+function cardInfo(P, pv, repo, dir){
   const box=$('cardInfo'), L=(P||pv) && doc.listing;
   const snap=P && cardIdx[P.id]?.listing?.video, stillOf=src=>(Array.isArray(snap) && snap.find(v=>v && v.src===src)?.still)||'';
   const c={listing: L? {...L, video:(L.video||[]).map(v=>({...v, still:stillOf(v.src)}))} : null};
-  const key=JSON.stringify([repo, c.listing]);
+  const key=JSON.stringify([repo, dir, c.listing]);
   if(box.dataset.key===key) return;
   box.dataset.key=key;
-  const media= L? mediaHTML(doc.firmware.name||'the firmware', c, {file:(path,ext)=>repoRaw(repo,path,ext)}) : '', tags=(L && L.tags||[]).map(t=>tagSpelling(t,cardKnown));
+  const media= L? mediaHTML(doc.firmware.name||'the firmware', c, {file:(path,ext)=>repoRaw(repo,path,ext,dir)}) : '', tags=(L && L.tags||[]).map(t=>tagSpelling(t,cardKnown));
   box.hidden=!media && !tags.length;
   box.innerHTML= box.hidden? '' : '<span class="cap">Video and sound</span>'
     +(tags.length? `<div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>` : '')+(media? `<div class="media">${media}</div>` : '');

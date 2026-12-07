@@ -2,6 +2,9 @@
 // Simple Touch entry in the Synthux community directory. Run by
 // .github/workflows/community-index.yml, or by hand: node scripts/community-index.mjs
 //
+// A file or address as the first argument reads the directory from there instead, such as
+// a local build of community-instruments: node scripts/community-index.mjs ../community-instruments/dist/projects.json
+//
 // Everything read here is other people's text. Strings are cut to a length and
 // the page escapes them again. No date goes into the file, so it only changes
 // when a firmware does.
@@ -14,6 +17,9 @@ const DIRECTORY = 'https://synthux-academy.github.io/community-instruments/proje
 const LABEL_FILE = 'simple-touch-labels.json';
 const OUT = new URL('../community-index.json', import.meta.url);
 const REPO_RE = /^https:\/\/(github\.com|codeberg\.org)\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/;
+// An entry's path: its folder in a repository it shares with other firmwares (FOLDER_RE, core.js)
+const FOLDER_RE = /^(?=.{1,200}$)[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_FILE = 400000;
 const MEDIA = 'community-media';   // the videos' stills, beside the index
 const YOUTUBE_RE = /^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?(?:\S*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/i;
@@ -48,18 +54,23 @@ const TAG_SUGGEST = ['Synth', 'FX', 'Sampler', 'Looper', 'Drum', 'Sequencer', 'G
 const tagKey = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const tagClean = (t) => (typeof t === 'string' ? t.replace(/[^\p{L}\p{N} &+./'-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 24).trim() : '');
 const lines = (v) => (typeof v === 'string' ? v.replace(/\r/g, '').split('\n').map((l) => l.trimEnd()).slice(0, 10).join('\n').trim().slice(0, 600) : '');
-function listingOf(l, repo = '') {
-  const out = {};
-  if (!l || typeof l !== 'object') return out;
+// Tags in their usual spelling (tagsOf, core.js): the directory's lowercase slugs or a label file's words
+function tagsOf(list) {
   const seen = new Set();
   const tags = [];
-  for (const t of Array.isArray(l.tags) ? l.tags : []) {
+  for (const t of Array.isArray(list) ? list : []) {
     const c = tagClean(t);
     const k = tagKey(c);
     if (!k || seen.has(k) || tags.length === 6) continue;
     seen.add(k);
     tags.push(TAG_SUGGEST.find((x) => tagKey(x) === k) || c);
   }
+  return tags;
+}
+function listingOf(l, repo = '') {
+  const out = {};
+  if (!l || typeof l !== 'object') return out;
+  const tags = tagsOf(l.tags);
   if (tags.length) out.tags = tags;
   const image = repoPath(typeof l.image === 'string' ? l.image.trim() : '', EXT.image);
   if (image) out.image = image;
@@ -201,9 +212,29 @@ function fromLabelFile(d, r) {
   };
 }
 
-async function card(p, old) {
+// known: the directory's collections by id
+async function card(p, old, known) {
   const m = p.repo.match(REPO_RE);
   const r = { host: m[1], owner: m[2], name: m[3] };
+  // A firmware in a folder (the entry's path) has its label file and README there. The repository's
+  // releases, Pages and website belong to all of its firmwares, so they are not read.
+  const dir = p.path || '';
+  const at = (f) => (dir ? `${dir}/${f}` : f);
+
+  const file = await text(rawUrl(r, at(LABEL_FILE)));
+  let fromFile = null;
+  if (file) { try { fromFile = fromLabelFile(JSON.parse(file), r); } catch { /* not JSON */ } }
+  let readme = null;
+  for (const n of ['README.md', 'readme.md', 'Readme.md']) {
+    readme = await text(rawUrl(r, at(n)));
+    if (readme) break;
+  }
+
+  // The directory's tags. The label file's listing.tags (deprecated) count only for an entry without them.
+  const own = tagsOf(p.tags);
+  const tags = own.length ? own : fromFile?.listing.tags || [];
+  if (fromFile) delete fromFile.listing.tags;
+  const collections = [...new Set(Array.isArray(p.collections) ? p.collections : [])].filter((id) => known.has(id));
   const out = {
     id: p.id,
     name: str(p.name, 80),
@@ -211,17 +242,11 @@ async function card(p, old) {
     authorUrl: https(p.author?.url),
     description: str(p.description, 200),
     repo: p.repo,
+    ...(dir ? { path: dir } : {}),
+    ...(tags.length ? { tags } : {}),
+    ...(collections.length ? { collections } : {}),
     labels: 'none',
   };
-
-  const file = await text(rawUrl(r, LABEL_FILE));
-  let fromFile = null;
-  if (file) { try { fromFile = fromLabelFile(JSON.parse(file), r); } catch { /* not JSON */ } }
-  let readme = null;
-  for (const n of ['README.md', 'readme.md', 'Readme.md']) {
-    readme = await text(rawUrl(r, n));
-    if (readme) break;
-  }
   if (fromFile) {
     Object.assign(out, fromFile, { labels: 'file' });
     for (const k of ['version', 'page']) if (!out[k]) delete out[k];
@@ -229,6 +254,10 @@ async function card(p, old) {
     for (const v of out.listing.video || []) { const s = await still(v.src); if (s) v.still = s; }
     if (!Object.keys(out.listing).length) delete out.listing;
   } else if (readme) out.labels = 'readme';
+  if (dir) {
+    if (out.page) out.site = out.page;
+    return out;
+  }
 
   // The creator's own page, best first: a link-only build's page, the Pages site, a Pages address in the README,
   // the repository's website field. The library says so above the manual.
@@ -243,17 +272,24 @@ async function card(p, old) {
   return out;
 }
 
-const directory = await (await fetch(DIRECTORY)).json();
+const source = process.argv[2] || DIRECTORY;
+const directory = /^https:\/\//.test(source) ? await (await fetch(source)).json() : JSON.parse(await readFile(source, 'utf8'));
 const entries = (Array.isArray(directory.projects) ? directory.projects : [])
-  .filter((p) => p && p.platform === 'touch' && typeof p.id === 'string' && typeof p.name === 'string' && REPO_RE.test(p.repo || ''))
+  .filter((p) => p && p.platform === 'touch' && typeof p.id === 'string' && typeof p.name === 'string' && REPO_RE.test(p.repo || '')
+    && (p.path === undefined || (typeof p.path === 'string' && FOLDER_RE.test(p.path))))
   .sort((a, b) => a.id.localeCompare(b.id));
+// Collections such as Residency 2026 (the directory's collections.json): id, title and showcase page
+const known = new Map((Array.isArray(directory.collections) ? directory.collections : [])
+  .filter((c) => c && SLUG_RE.test(c.id || '') && str(c.title, 80))
+  .map((c) => [c.id, { id: c.id, title: str(c.title, 80), ...(https(c.url) ? { url: https(c.url) } : {}) }]));
 
 let before = { firmware: [] };
 try { before = JSON.parse(await readFile(OUT, 'utf8')); } catch { /* first run */ }
 const oldOf = (id) => (Array.isArray(before.firmware) ? before.firmware.find((c) => c.id === id) : null);
 
 const firmware = [];
-for (const p of entries) firmware.push(await card(p, oldOf(p.id)));
+for (const p of entries) firmware.push(await card(p, oldOf(p.id), known));
+const collections = [...known.values()].filter((c) => firmware.some((f) => f.collections?.includes(c.id)));
 
-await writeFile(OUT, JSON.stringify({ format: 'simple-touch-index/1', firmware }, null, 2) + '\n');
+await writeFile(OUT, JSON.stringify({ format: 'simple-touch-index/1', collections, firmware }, null, 2) + '\n');
 console.log(`${firmware.length} firmware: ${firmware.map((c) => `${c.id} (${c.labels})`).join(', ')}`);

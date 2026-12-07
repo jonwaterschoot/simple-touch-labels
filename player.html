@@ -69,7 +69,7 @@
 const LIBRARY='https://jonwaterschoot.github.io/simple-touch-labels/';
 let doc=emptyDoc();
 const V={theme:'panel', layout:'phone', ref:'', refMode:'empty', focusId:null, mode:''};
-const UI={theme:'panel', libTheme:'panel', arrange:'side', repo:'', from:''};
+const UI={theme:'panel', libTheme:'panel', arrange:'side', repo:'', dir:'', from:''};
 const $=id=>document.getElementById(id);
 let ready=false;
 
@@ -113,21 +113,25 @@ addEventListener('storage', async e=>{
   const p=await designerPreview(); if(!p) return;
   if(JSON.stringify(p.doc.emulator)!==JSON.stringify(doc.emulator)) Play.reset();
   doc=p.doc; UI.repo= REPO_RE.test(normRepo(doc.firmware.repo))? normRepo(doc.firmware.repo) : '';
+  UI.dir= UI.repo && FOLDER_RE.test(doc.firmware.path||'')? doc.firmware.path : '';
   setFaceplate(doc.faceplate, doc.faceplateRef); update();
 });
+/* dir: the firmware's folder (firmware.path, or ?path= with ?repo=), for one in a repository it shares with others */
 async function loadDoc(){
-  if(PREVIEW){ const p=await designerPreview(); if(p) return {doc:p.doc, repo: REPO_RE.test(normRepo(p.doc.firmware.repo))? normRepo(p.doc.firmware.repo) : '', from:'preview'}; }
+  const folder=(repo,v)=> repo && FOLDER_RE.test(v||'')? v : '';
+  if(PREVIEW){ const p=await designerPreview(); if(p){ const repo=REPO_RE.test(normRepo(p.doc.firmware.repo))? normRepo(p.doc.firmware.repo) : ''; return {doc:p.doc, repo, dir:folder(repo,p.doc.firmware.path), from:'preview'}; } }
   let copy=null; try{ const r=await fetch(LABEL_FILE,{cache:'no-cache'}); if(r.ok) copy=await r.text(); }catch(e){}
-  let repo='';
-  try{ repo=normRepo(JSON.parse(copy).firmware.repo); }catch(e){}
-  if(!copy) repo=normRepo(new URLSearchParams(location.search).get('repo')||'');
+  let repo='', dir='';
+  try{ const fw=JSON.parse(copy).firmware; repo=normRepo(fw.repo); dir=fw.path; }catch(e){}
+  if(!copy){ const q=new URLSearchParams(location.search); repo=normRepo(q.get('repo')||''); dir=q.get('path'); }
   if(!REPO_RE.test(repo)) repo='';
+  dir=folder(repo,dir);
   const fromCopy=()=>copy && labelDocOf(copy, repo, path=>faceplateAt(path, path));
-  const fromRepo=async()=>{ const f=repo && await repoFile(repo, LABEL_FILE); return f && labelDocOf(f.text, repo, path=>repoFaceplate(repo, path)); };
+  const fromRepo=async()=>{ const f=repo && await repoFile(repo, inFolder(dir,LABEL_FILE)); return f && labelDocOf(f.text, repo, path=>repoFaceplate(repo, path, dir)); };
   let d=null, from='';
   for(const [get,name] of LOCAL? [[fromCopy,'copy'],[fromRepo,'repo']] : [[fromRepo,'repo'],[fromCopy,'copy']]){ d=await get(); if(d){ from=name; break; } }
   if(d && repo && !REPO_RE.test(d.firmware.repo||'')) d.firmware.repo=repo;
-  return {doc:d, repo, from};
+  return {doc:d, repo, dir, from};
 }
 
 function update(){
@@ -142,18 +146,18 @@ function update(){
   fig.innerHTML= both? `<div class="duo${stack?' stack':''}">${draw('main')}${draw('second')}</div>` : draw(part);
   curPart=part;
   Play.strip(); Play.attach(fig);
-  const repo=UI.repo, name=fw.name||'Simple Touch firmware';
+  const repo=UI.repo, dir=UI.dir, name=fw.name||'Simple Touch firmware';
   document.title=name;
   $('title').textContent=name;
-  $('flashBtn').onclick=()=>openFlash({name:fw.name||'', repo});
+  $('flashBtn').onclick=()=>openFlash({name:fw.name||'', repo, path:dir});
   $('intro').textContent=[fw.description, fw.author&&'By '+fw.author+(fw.version?' · v'+fw.version:'')+'.'].filter(Boolean).join(' ')||'Firmware for the Synthux Simple Touch.';
-  $('nav').innerHTML=(repo? `<a href="${escAttr(repo)}" target="_blank">Repository ↗</a>` : '')+`<a href="${LIBRARY}" target="_blank">Simple Touch library ↗</a>`;
-  const src=[...(repo?[[repo,repoShort(repo)+' · source and firmware']]:[]), ['https://bartali.nl/touch-fx-manual.html','Panel drawing · by Roey Tsemah (Synthux Academy), via Fabio Bartali']];
+  $('nav').innerHTML=(repo? `<a href="${escAttr(sourceUrl(repo,dir))}" target="_blank">Repository ↗</a>` : '')+`<a href="${LIBRARY}" target="_blank">Simple Touch library ↗</a>`;
+  const src=[...(repo?[[sourceUrl(repo,dir),sourceShort(repo,dir)+' · source and firmware']]:[]), ['https://bartali.nl/touch-fx-manual.html','Panel drawing · by Roey Tsemah (Synthux Academy), via Fabio Bartali']];
   $('side').innerHTML= `<div id="sideTable">${tableHTML(false)}</div>`+`<div class="sources"><span class="cap">Sources</span><div>${src.map(([h,t])=>`<a href="${escAttr(h)}" target="_blank">${esc(t)}</a>`).join('')}</div></div>`;
   Play.table();
   const notes=$('notes'); notes.hidden=!(fw.notes||'').trim(); notes.innerHTML=md2html(fw.notes);
-  readmeSection(repo);
-  $('from').textContent= {repo:`Labels from ${repoShort(repo)}/${LABEL_FILE}.`, copy:`Labels from the copy of ${LABEL_FILE} beside this page.`, preview:'Preview: the designer\'s current manual in this browser.'}[UI.from]||'';
+  readmeSection(repo, dir);
+  $('from').textContent= {repo:`Labels from ${sourceShort(repo,dir)}/${LABEL_FILE}.`, copy:`Labels from the copy of ${LABEL_FILE} beside this page.`, preview:'Preview: the designer\'s current manual in this browser.'}[UI.from]||'';
   if(UI.from==='preview'){ $('notice').hidden=false; $('notice').innerHTML=`<p><b>Preview of your web app.</b> Your manual from the <a href="editor.html">designer</a> in this browser, as the page in the .zip shows it once it is on GitHub Pages. It changes as you edit.</p>`; }
   const url=new URL(location.href); url.searchParams.set('theme',UI.theme); url.searchParams.set('layout',V.layout); history.replaceState(null,'',url);
 }
@@ -180,9 +184,9 @@ $('viewBtn').onclick=()=>{ const open=$('viewBtn').closest('.bar').classList.tog
   buildBars();
   try{ await loadPanelArt(); }catch(e){ $('fig').innerHTML='<p class="hint">The panel drawing could not be loaded. Open this page from a web server (GitHub Pages, or <code>python -m http.server</code> in its folder), not as a file.</p>'; return; }
   const r=await loadDoc();
-  UI.repo=r.repo; UI.from=r.from;
+  UI.repo=r.repo; UI.dir=r.dir; UI.from=r.from;
   if(r.doc){ doc=r.doc; if(doc.look && (!th || th==='creator')) UI.theme='creator'; }   // the creator's own look first
-  else { $('notice').hidden=false; $('notice').innerHTML=`<p><b>No labels found.</b> This page shows a firmware's <code>${LABEL_FILE}</code>: put it beside this page, or at the root of the repository this page is for${UI.repo? ` (<a href="${escAttr(UI.repo)}" target="_blank">${esc(repoShort(UI.repo))}</a>)` : ''}. <a href="${LIBRARY}guide.html#page" target="_blank">How this works</a></p>`; V.ref='sx'; }
+  else { $('notice').hidden=false; $('notice').innerHTML=`<p><b>No labels found.</b> This page shows a firmware's <code>${LABEL_FILE}</code>: put it beside this page, or at the root of the repository or folder this page is for${UI.repo? ` (<a href="${escAttr(sourceUrl(UI.repo,UI.dir))}" target="_blank">${esc(sourceShort(UI.repo,UI.dir))}</a>)` : ''}. <a href="${LIBRARY}guide.html#page" target="_blank">How this works</a></p>`; V.ref='sx'; }
   setFaceplate(doc.faceplate, doc.faceplateRef);
   ready=true; onFontsLoaded=update;
   update();

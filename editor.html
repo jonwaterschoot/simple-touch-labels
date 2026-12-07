@@ -97,7 +97,7 @@
     <div class="mhead"><span>Open repository</span><button value="cancel" class="tight">Close</button></div>
     <label class="cap" for="repoUrl">GitHub or Codeberg repository</label>
     <input id="repoUrl" type="url" placeholder="https://github.com/you/your-firmware" autocomplete="off" spellcheck="false">
-    <p class="hint">Reads <code>simple-touch-labels.json</code> from the root of the default branch. Without it, a script fills in the labels from the README and a manual it links to. The repository does not have to be in the community directory.</p>
+    <p class="hint">Reads <code>simple-touch-labels.json</code> from the root of the default branch. Without it, a script fills in the labels from the README and a manual it links to. The repository does not have to be in the community directory. For a firmware in a folder, paste the folder's page, such as <code>https://github.com/owner/name/tree/main/folder</code>.</p>
     <p class="hint" id="repoStatus"></p>
     <div class="mfoot"><button value="cancel">Cancel</button><button type="submit" value="ok" class="primary" id="repoGo">Open</button></div>
   </form>
@@ -106,7 +106,7 @@
 <dialog id="dirModal" class="dir">
   <form method="dialog" class="modal">
     <div class="mhead"><span>Community directory entry</span><button value="cancel" class="tight">Close</button></div>
-    <p class="hint">The <a href="https://synthux-academy.github.io/community-instruments/" target="_blank">Synthux community directory</a> lists firmware for Synthux instruments, one small JSON file per project. This one is built from the Firmware tab: name, author, repository and author link.</p>
+    <p class="hint">The <a href="https://synthux-academy.github.io/community-instruments/" target="_blank">Synthux community directory</a> lists firmware for Synthux instruments, one small JSON file per project. This one is built from the Firmware tab: name, author, repository, folder, author link and the Library card's tags.</p>
     <label class="cap" for="dirId">Entry id (also the file name)</label>
     <input id="dirId" autocomplete="off" spellcheck="false">
     <label class="cap" for="dirDesc">One-line description <span id="dirCount"></span></label>
@@ -300,11 +300,11 @@ function setModeSwitch(v){
 }
 /* the modes a script reads from the README (readmeLabels, modesFrom: community.js); the print set stays */
 async function fillModes(){
-  const repo=normRepo(doc.firmware.repo);
-  $('busy').textContent='Reading '+repoShort(repo)+'…';
-  const r=await readmeLabels(repo).catch(()=>null), md=r && modesFrom(r.ex);
+  const repo=normRepo(doc.firmware.repo), dir=fwFolder();
+  $('busy').textContent='Reading '+sourceShort(repo,dir)+'…';
+  const r=await readmeLabels(repo,dir).catch(()=>null), md=r && modesFrom(r.ex);
   $('busy').textContent='';
-  if(!md){ flash(r? 'The README has no section per switch position, such as ### Seq (SW2 Up).' : 'Could not read the README of '+repoShort(repo)+'.'); return; }
+  if(!md){ flash(r? 'The README has no section per switch position, such as ### Seq (SW2 Up).' : 'Could not read the README of '+sourceShort(repo,dir)+'.'); return; }
   if(modeList().some(m=>Object.keys(m.labels).length) && !confirm('Replace the modes and their labels with the README\'s? Ctrl+Z brings them back.')) return;
   histRecord(); doc.modes=md; V.mode='';
   buildBars(); buildForm(); render();
@@ -359,11 +359,11 @@ fetch('community-index.json').then(r=>r.json()).then(d=>{ cardKnown=indexTags(Ar
 /* The card as the library draws it (cardHTML, community.js), with its videos and sounds under it. A chosen file
    plays from this browser. A path with no chosen file is read from the repository, where it may not be yet. */
 function cardPreview(){
-  const fw=doc.firmware, repo=normRepo(fw.repo), e=doc.emulator;
-  const p={id:'preview', name:oneLine(fw.name)||'Your firmware', author:{name:oneLine(fw.author)}, description:oneLine(fw.description), repo};
+  const fw=doc.firmware, repo=normRepo(fw.repo), dir=fwFolder(), e=doc.emulator;
+  const p={id:'preview', name:oneLine(fw.name)||'Your firmware', author:{name:oneLine(fw.author)}, description:oneLine(fw.description), repo, path:dir};
   const c={listing:doc.listing, theme:V.theme, labels:'file', play:e?.embed==='allowed', live:!!doc.device?.live, oled:!!(e?.oled||doc.oled)};
-  const o={themes:design.themes, known:cardKnown, file:(path,ext)=>cardFiles.get(path)?.url || repoRaw(repo,path,ext)};
-  const media=mediaHTML(p.name,c,o), ln=cardLinks(repo, doc.listing), box=el('div',{className:'cardprev'});
+  const o={themes:design.themes, known:cardKnown, file:(path,ext)=>cardFiles.get(path)?.url || repoRaw(repo,path,ext,dir)};
+  const media=mediaHTML(p.name,c,o), ln=cardLinks(repo, doc.listing, dir), box=el('div',{className:'cardprev'});
   const more= ln.length>CARD_LINKS? `<div class="fwact">${linksHTML(ln)}</div>` : '';
   box.innerHTML=`<div class="fwcards">${cardHTML(p,c,o)}${media||more? `<section class="fwdetail">${more}${media? `<div class="media">${media}</div>` : ''}</section>` : ''}</div>`;
   box.querySelector('.fwsum').tabIndex=-1;
@@ -495,13 +495,13 @@ function buildFirmware(){
   }
   form.append(meta);
   const links=el('div',{className:'meta links'});
-  for(const [k,t,ph] of [['repo','Repository','https://github.com/you/your-firmware'],['authorUrl','Author link','https://…']]){
-    const inp=el('input',{type:'url',maxLength:200,value:doc.firmware[k]||'',placeholder:ph}); inp.setAttribute('aria-label',t);
+  for(const [k,t,ph] of [['repo','Repository','https://github.com/you/your-firmware'],['path','Folder','only for a repository with several firmwares'],['authorUrl','Author link','https://…']]){
+    const inp=el('input',{type:k==='path'?'text':'url',maxLength:200,value:doc.firmware[k]||'',placeholder:ph,spellcheck:false}); inp.setAttribute('aria-label',t);
     inp.addEventListener('input',()=>{ doc.firmware[k]=inp.value; autosave(); });
     links.append(el('label',{},el('span',{textContent:t}),inp));
   }
   const lh=el('p',{className:'hint'});
-  lh.innerHTML=`Optional. The repository is linked from the downloaded manual; both go into the community directory entry (Directory entry… at the top). To show these labels in the library, use Save file and add the file to the root of the repository as <code>${LABEL_FILE}</code>. <a href="guide.html#labels" target="_blank">How this works</a>`;
+  lh.innerHTML=`Optional. The repository is linked from the downloaded manual; all three go into the community directory entry (Directory entry… at the top). To show these labels in the library, use Save file and add the file as <code>${LABEL_FILE}</code> to the root of the repository, or of the firmware's folder in a repository with several firmwares. <a href="guide.html#labels" target="_blank">How this works</a>`;
   form.append(links, lh);
   // a browser build (simple-touch-web): the emulator block from the build's run summary, as the author approves it
   const emu=el('div',{className:'meta links'});
@@ -1206,7 +1206,7 @@ $('saveBtn').onclick=()=>{
   downloadText(slug()+'.json', labelFileText(), 'application/json');
   if(customFp()) setTimeout(downloadFaceplate, 400);
   if(customFpDesk()) setTimeout(()=>downloadFaceplate(true), 800);
-  if(fpFiles().length) flash(`Saved, with ${fpFiles().map(f=>f.path).join(' and ')}: put ${fpFiles().length>1?'them':'it'} at that path in your repository, beside ${LABEL_FILE} in the root.`);
+  if(fpFiles().length) flash(`Saved, with ${fpFiles().map(f=>f.path).join(' and ')}: put ${fpFiles().length>1?'them':'it'} at that path in your repository, beside ${LABEL_FILE} in ${fwFolder()? `the ${fwFolder()} folder` : 'the root'}.`);
 };
 $('previewBtn').onclick=()=>{ saveNow(); window.open(`index.html?preview&theme=creator&layout=${V.layout}`, 'stPreview'); };
 $('openBtn').onclick=()=>$('openFile').click();
@@ -1224,13 +1224,13 @@ $('openFile').onchange=async e=>{
       doc=await resolveFaceplate(normalise(d));
       if(!doc.faceplate && doc.faceplateFile){   // the faceplate is a file: the one open here, or the repository's
         if(had && had.file===doc.faceplateFile) doc.faceplate=had.fp;
-        else { const svg=await repoFaceplate(doc.firmware.repo, doc.faceplateFile); if(svg) doc.faceplate=svg;
+        else { const svg=await repoFaceplate(doc.firmware.repo, doc.faceplateFile, fwFolder()); if(svg) doc.faceplate=svg;
           else flash(`This file names its faceplate ${doc.faceplateFile}, which is not in the repository yet. Upload it again under Style.`); }
       }
       const qd=doc.fpDesktop;
       if(qd?.file && !qd.faceplate){
         if(hadDesk && hadDesk.file===qd.file) qd.faceplate=hadDesk.fp;
-        else { const svg=await repoFaceplate(doc.firmware.repo, qd.file); if(svg) qd.faceplate=svg;
+        else { const svg=await repoFaceplate(doc.firmware.repo, qd.file, fwFolder()); if(svg) qd.faceplate=svg;
           else flash(`This file names a desktop faceplate ${qd.file}, which is not in the repository yet. Upload it again under Style.`); }
       }
       if(qd?.faceplate) qd.faceplate=sanitizeFaceplate(qd.faceplate);
@@ -1244,7 +1244,7 @@ function repoMessage(r){
   const ml=modeList();
   return r.source==='readme'? `Labels filled in by a script from ${r.files.map(f=>f.path).join(' and ')}${ml.length? `, with ${ml.length} modes; the print set is the ${r.modes[0].name} mode's, so widen it where the modes differ` : ''}. Check every one.`
     : r.source==='file'? `Opened ${LABEL_FILE} from the repository.`
-    : `No ${LABEL_FILE} and no labels in the README of ${repoShort(r.doc.firmware.repo)}: the labels are blank.`;
+    : `No ${LABEL_FILE} and no labels in the README of ${sourceShort(r.doc.firmware.repo, r.doc.firmware.path)}: the labels are blank.`;
 }
 function useRepo(r){
   doc=r.doc; UI.start='blank'; V.ref= r.source==='file'? '' : 'sx'; V.mode=''; V.focusId=null;
@@ -1265,22 +1265,23 @@ async function openReadme(f){
   flash(repoMessage({source:'readme', files:[file], modes:ex.modes}));
 }
 $('repoBtn').onclick=()=>{
-  $('repoUrl').value= REPO_RE.test(normRepo(doc.firmware.repo))? normRepo(doc.firmware.repo) : '';
+  const repo=normRepo(doc.firmware.repo);
+  $('repoUrl').value= REPO_RE.test(repo)? sourceUrl(repo, fwFolder()) : '';
   $('repoStatus').textContent=''; $('repoModal').showModal(); $('repoUrl').focus();
 };
 $('repoUrl').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); $('repoGo').click(); } };   // Enter would press Close, the form's first button
 $('repoForm').onsubmit=async e=>{
   if(e.submitter?.value!=='ok') return;
   e.preventDefault();
-  const repo=normRepo($('repoUrl').value), st=$('repoStatus');
-  if(!REPO_RE.test(repo)){ st.textContent='Not a repository address. Use https://github.com/owner/name or https://codeberg.org/owner/name.'; return; }
-  if(hasContent() && !confirm(`Replace the current labels with ${repoShort(repo)}? Ctrl+Z brings them back.`)) return;
-  st.textContent='Reading '+repoShort(repo)+'…'; $('repoGo').disabled=true;
+  const {repo, path}=repoAndFolder($('repoUrl').value), name=sourceShort(repo, path), st=$('repoStatus');
+  if(!REPO_RE.test(repo)){ st.textContent='Not a repository address. Use https://github.com/owner/name or https://codeberg.org/owner/name, or the page of a folder in it.'; return; }
+  if(hasContent() && !confirm(`Replace the current labels with ${name}? Ctrl+Z brings them back.`)) return;
+  st.textContent='Reading '+name+'…'; $('repoGo').disabled=true;
   let r;
-  try{ r=await readRepoNow(await repoEntry(repo)); }   // not readRepo: read again, the author may have pushed since
-  catch(err){ st.textContent=`${repoShort(repo)} could not be read. Check that it is public and the address is right.`; $('repoGo').disabled=false; return; }
+  try{ r=await readRepoNow(await repoEntry(repo, path)); }   // not readRepo: read again, the author may have pushed since
+  catch(err){ st.textContent=`${name} could not be read. Check that it is public and the address is right.`; $('repoGo').disabled=false; return; }
   $('repoGo').disabled=false;
-  if(r.source==='none' && !r.files.length){ st.textContent=`${repoShort(repo)} has no ${LABEL_FILE} and no README.md on its default branch, or is not public.`; return; }
+  if(r.source==='none' && !r.files.length){ st.textContent=`${name} has no ${LABEL_FILE} and no README.md on its default branch, or is not public.`; return; }
   histRecord();
   const msg=useRepo(r);
   setFaceplate(doc.faceplate, doc.faceplateRef);
@@ -1301,9 +1302,30 @@ $('shareBtn').onclick=async()=>{
    ============================================================ */
 const oneLine=t=>String(t||'').replace(/\s+/g,' ').trim();
 let dirList=[], dirErr=false;
-function dirEntry(id=$('dirId').value.trim(), desc=$('dirDesc').value){
-  const fw=doc.firmware, url=String(fw.authorUrl||'').trim();
-  const e={schema_version:1, id, name:oneLine(fw.name), description:oneLine(desc), author:{name:oneLine(fw.author)}, repo:normRepo(fw.repo), platform:'touch'};
+/* the Folder field as typed, without slashes at its ends; fwFolder() only when it is a plain folder */
+const fwPath=()=>String(doc.firmware.path||'').trim().replace(/^\/+|\/+$/g,'');
+const fwFolder=()=>FOLDER_RE.test(fwPath())? fwPath() : '';
+/* the directory's entry for this firmware: same repository and folder */
+const dirListed=()=>dirList.find(x=>x.platform==='touch' && sameSource(x, normRepo(doc.firmware.repo), fwPath()));
+/* The entry's tags: the directory's slugs (its schema's enum, TAG_SUGGEST in lowercase), up to 4. From the Library
+   card's tags, or the listed entry's when the card has none. drop: the card's tags the entry leaves out. */
+const DIR_TAGS=4;
+function entryTags(listed){
+  const keep=[], drop=[], slug=t=>TAG_SUGGEST.some(x=>tagKey(x)===tagKey(t))? tagKey(t) : '';
+  const mine=doc.listing?.tags||[];
+  if(!mine.length) return {keep:(Array.isArray(listed?.tags)? listed.tags : []).map(slug).filter(Boolean).slice(0,DIR_TAGS), drop};
+  for(const t of mine){
+    const k=slug(t);
+    if(k && !keep.includes(k) && keep.length<DIR_TAGS) keep.push(k); else if(!keep.includes(k)) drop.push(t);
+  }
+  return {keep, drop};
+}
+function dirEntry(id=$('dirId').value.trim(), desc=$('dirDesc').value, listed=dirListed()){
+  const fw=doc.firmware, url=String(fw.authorUrl||'').trim(), path=fwPath(), tags=entryTags(listed).keep;
+  const e={schema_version:1, id, name:oneLine(fw.name), description:oneLine(desc), author:{name:oneLine(fw.author)}, repo:normRepo(fw.repo)};
+  if(path) e.path=path;
+  e.platform='touch';
+  if(tags.length) e.tags=tags;
   if(url) e.author.url=url;
   return e;
 }
@@ -1317,20 +1339,22 @@ function dirProblems(e, listed){
   if(!e.author.name) p.push('Author: fill in the author in the Firmware tab.');
   if(e.author.url && !https(e.author.url)) p.push('Author link: a full web address starting with https://.');
   if(!REPO_RE.test(e.repo)) p.push('Repository: the address of a GitHub or Codeberg repository, e.g. https://github.com/you/your-firmware, with nothing after the repository name.');
+  if(e.path!==undefined && !FOLDER_RE.test(e.path)) p.push('Folder: a folder in the repository, such as touchtape or firmware/touch. Letters, digits, dots, hyphens and underscores, with no spaces and no "..".');
   if(listed && listed.id!==e.id) p.push(`Repository: already listed as projects/${listed.id}.json. Use the id "${listed.id}" to update that entry.`);
-  const taken=dirList.find(x=>x.id===e.id && x.repo!==e.repo);
+  const taken=dirList.find(x=>x.id===e.id && !sameSource(x, e.repo, e.path||''));
   if(taken) p.push(`Id: "${e.id}" is already used by ${taken.name}. Pick another.`);
   return p;
 }
-/* laid out like the directory's own files: one field per line, author on one line */
-const dirJSON=e=>'{\n'+Object.entries(e).map(([k,v])=>`  ${JSON.stringify(k)}: `+(k==='author'? '{ '+Object.entries(v).map(([a,b])=>`${JSON.stringify(a)}: ${JSON.stringify(b)}`).join(', ')+' }' : JSON.stringify(v))).join(',\n')+'\n}\n';
+/* laid out like the directory's own files: one field per line, author on one line, a list on one line */
+const dirJSON=e=>'{\n'+Object.entries(e).map(([k,v])=>`  ${JSON.stringify(k)}: `+(k==='author'? '{ '+Object.entries(v).map(([a,b])=>`${JSON.stringify(a)}: ${JSON.stringify(b)}`).join(', ')+' }' : Array.isArray(v)? '['+v.map(x=>JSON.stringify(x)).join(', ')+']' : JSON.stringify(v))).join(',\n')+'\n}\n';
 function dirUpdate(){
-  const e=dirEntry(), listed=dirList.find(x=>x.repo===e.repo && x.platform==='touch'), probs=dirProblems(e,listed), json=dirJSON(e);
+  const listed=dirListed(), e=dirEntry(undefined, undefined, listed), probs=dirProblems(e,listed), json=dirJSON(e), drop=entryTags(listed).drop;
   $('dirCount').textContent=`· ${e.description.length} / 200`;
   $('dirJson').textContent=json;
   const msg= listed? `Already listed as projects/${listed.id}.json. Copy the JSON, then paste it over that file on GitHub.`
     : `Ready. The pull request button opens GitHub with projects/${e.id}.json filled in; GitHub makes a fork for you first if you need one.`;
   $('dirStatus').replaceChildren(probs.length? el('ul',{className:'dirmsg'},...probs.map(t=>el('li',{textContent:t}))) : el('p',{className:'dirok',textContent:msg}),
+    ...(drop.length? [el('p',{className:'dirok',textContent:`Not in the entry: ${drop.join(', ')}. The directory takes up to ${DIR_TAGS} tags from its list: ${TAG_SUGGEST.join(', ')}. The Library card keeps them.`})] : []),
     ...(dirErr? [el('p',{className:'dirok',textContent:'The directory could not be reached, so duplicates were not checked. The pull request check will do that.'})] : []));
   $('dirPR').textContent= listed? 'Edit on GitHub…' : 'Open pull request…';
   $('dirPR').disabled=$('dirSave').disabled=probs.length>0;
@@ -1343,7 +1367,7 @@ $('dirBtn').onclick=async()=>{
   $('dirId').value=slug(); $('dirDesc').value=oneLine(doc.firmware.description);
   dirUpdate(); $('dirModal').showModal();
   try{ dirList=await loadDirectory(); dirErr=false; }catch(e){ dirErr=true; }
-  const listed=dirList.find(x=>x.repo===normRepo(doc.firmware.repo) && x.platform==='touch');
+  const listed=dirListed();
   if(listed && $('dirId').value===slug()) $('dirId').value=listed.id;   // unless it was already edited
   dirUpdate();
 };
@@ -1418,27 +1442,29 @@ function readmeMD(id, img, o){
 }
 /* what the kit holds right now, and why the directory entry may be left out */
 function kitState(){
-  const o=kitOpts(), repo=normRepo(doc.firmware.repo), listed=dirList.find(x=>x.repo===repo && x.platform==='touch');
+  const o=kitOpts(), listed=dirListed();
   const id= listed? listed.id : slug(), img=`docs/${id}-controls.png`;
-  const entry=dirEntry(id, doc.firmware.description), probs=dirProblems(entry, listed);
+  const entry=dirEntry(id, doc.firmware.description, listed), probs=dirProblems(entry, listed);
   return {o, id, img, listed, entry, probs, readme:readmeMD(id,img,o)};
 }
 function howTo(k){
-  const name=oneLine(doc.firmware.name)||'Simple Touch firmware';
-  const files=[['README.md','the root (see step 1 if you have one)'], [k.img,'a new folder named docs at the root, even if you have one called doc'],
-    [LABEL_FILE,'the root'], ...[...fpFiles(),...cardKitFiles()].map(f=>[f.path,`this path: ${LABEL_FILE} names it`]),
+  const name=oneLine(doc.firmware.name)||'Simple Touch firmware', dir=fwFolder();
+  // a firmware in a folder of a shared repository: the folder takes the place of the root
+  const root= dir? `the ${dir} folder` : 'the root', into= dir? `the ${dir} folder of your repository` : 'your repository';
+  const files=[['README.md',`${root} (see step 1 if you have one)`], [k.img,`a new folder named docs in ${root}, even if you have one called doc`],
+    [LABEL_FILE,root], ...[...fpFiles(),...cardKitFiles()].map(f=>[f.path,`this path in ${root}: ${LABEL_FILE} names it`]),
     ...(k.probs.length? [] : [[`community-entry/${k.id}.json`,'not your repository: see step 4']])];
   const w=Math.max(...files.map(f=>f[0].length));
   return [`${name}: repository kit from Simple Touch labels (${SITE})`,'',
     'WHERE EVERYTHING GOES',
-    'Copy this folder\'s contents into your repository, keeping the folders as they are:','',
+    `Copy this folder's contents into ${into}, keeping the folders as they are:`,'',
     ...files.map(([f,t])=>`  ${f.padEnd(w)}  ->  ${t}`),'',
     'STEPS','',
-    '1. README.md: a README for your repository (intro, control map, install and build).',
+    `1. README.md: a README for ${dir? 'the folder' : 'your repository'} (intro, control map, install and build).`,
     '   Check the install and build steps, and fill in what is marked TODO.',
     '   If you already have a README, keep it and copy in the parts you want, e.g. the control map:',
     `     ![${name}: what each control does](${k.img})`,
-    '   That path counts from the root of the repository, so the README showing it has to be at the root too.','',
+    `   That path counts from ${root}, so the README showing it has to be in ${root} too.`,'',
     '2. Commit and push to your default branch (usually main). The library and the designer read the',
     '   default branch only: files on another branch are not seen until that branch is merged.','',
     `3. Check it: ${k.listed? `${SITE}?community=${k.id}` : 'Preview in library, in the designer,'} shows your labels in your look.`,
@@ -1591,13 +1617,13 @@ $('appZip').onclick=async()=>{
   if(start && EXAMPLES[start] && !q.get('s') && (start!==UI.start || !hasContent()) && (!hasContent() || confirm(`Replace your saved labels with ${EXAMPLES[start].label}?`))){
     try{ doc=await loadExample(start); UI.start=start; if(start!=='blank') V.ref=''; }catch(e){}
   }
-  /* a directory entry from the library (?community=<id>) or any repository (?repo=<URL>): its name, author and
-     repository, with the labels the library finds */
-  const comm=q.get('community'), qrepo=normRepo(q.get('repo')); let commMsg='';
-  if((comm || REPO_RE.test(qrepo)) && !q.get('s')){
-    const p= comm? (await loadCommunity().catch(()=>[])).find(p=>p.id===comm) : await repoEntry(qrepo);
-    if(p && doc.firmware.repo!==p.repo && (!hasContent() || confirm(`Replace your saved labels with a new manual for ${p.name}?`))){
-      $('busy').textContent='Reading '+repoShort(p.repo)+'…';
+  /* a directory entry from the library (?community=<id>) or any repository or folder in it (?repo=<URL>): its name,
+     author and repository, with the labels the library finds */
+  const comm=q.get('community'), qsrc=repoAndFolder(q.get('repo')); let commMsg='';
+  if((comm || REPO_RE.test(qsrc.repo)) && !q.get('s')){
+    const p= comm? (await loadCommunity().catch(()=>[])).find(p=>p.id===comm) : await repoEntry(qsrc.repo, qsrc.path);
+    if(p && !sameSource(p, doc.firmware.repo, fwPath()) && (!hasContent() || confirm(`Replace your saved labels with a new manual for ${p.name}?`))){
+      $('busy').textContent='Reading '+sourceShort(p.repo, p.path)+'…';
       const r=await readRepo(p);
       commMsg=useRepo(r);
     }

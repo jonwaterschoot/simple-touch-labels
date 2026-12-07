@@ -14,30 +14,40 @@ const COMMUNITY = {
 const LABEL_FILE = 'simple-touch-labels.json';
 
 let directoryReq = null;
-/* every entry, all platforms (the designer checks new entries against these) */
+/* every entry, all platforms (the designer checks new entries against these). An entry whose path is not a plain
+   folder is left out: read from the repository's root, it would show another firmware. */
 function loadDirectory(){
   return directoryReq ||= fetch(COMMUNITY.list).then(r=>{ if(!r.ok) throw new Error(r.status); return r.json(); })
     .then(d=>(Array.isArray(d.projects)? d.projects : [])
-      .filter(p=>p && typeof p.id==='string' && typeof p.name==='string' && REPO_RE.test(p.repo||''))
+      .filter(p=>p && typeof p.id==='string' && typeof p.name==='string' && REPO_RE.test(p.repo||'') && (p.path===undefined || FOLDER_RE.test(p.path)))
       .sort((a,b)=>a.name.localeCompare(b.name)))
     .catch(e=>{ directoryReq=null; throw e; });
 }
+/* the entry for a repository, or for a folder in it */
+const sameSource = (p, repo, dir='') => p.repo===repo && (p.path||'')===dir;
 /* Simple Touch entries, without those already in EXAMPLES (matched by repo) */
-const loadCommunity = () => loadDirectory().then(list=>list.filter(p=>p.platform==='touch' && !Object.values(EXAMPLES).some(e=>e.repo===p.repo)));
+const loadCommunity = () => loadDirectory().then(list=>list.filter(p=>p.platform==='touch' && !Object.values(EXAMPLES).some(e=>sameSource(p,e.repo))));
 /* A directory entry as a manual with no labels yet */
 function communityDoc(p){
   const d=emptyDoc(), a=p.author||{};
   Object.assign(d.firmware, {name:String(p.name).slice(0,LIMITS.name), author:String(a.name||'').slice(0,LIMITS.author),
-    description:String(p.description||'').slice(0,LIMITS.desc), repo:p.repo, authorUrl:safeHttps(a.url)});
+    description:String(p.description||'').slice(0,LIMITS.desc), repo:p.repo, path:p.path||'', authorUrl:safeHttps(a.url)});
+  useDirTags(d, p);
   return d;
 }
+/* The directory's tags (lowercase slugs) as the card's, in their usual spelling. They replace the label file's
+   listing.tags, which counts only for an entry without tags. */
+function useDirTags(d, p){
+  const t=tagsOf(p.tags); if(t.length) d.listing={...(d.listing||{}), tags:t};
+}
 
-/* A repository as a directory entry: its own entry if the directory lists it, else its name and owner from the URL */
-async function repoEntry(repo){
-  const listed=(await loadDirectory().catch(()=>[])).find(p=>p.repo===repo);
+/* A repository, or a folder in it, as a directory entry: its own entry if the directory lists it, else its name and
+   owner from the URL */
+async function repoEntry(repo, dir=''){
+  const listed=(await loadDirectory().catch(()=>[])).find(p=>sameSource(p,repo,dir));
   if(listed) return listed;
-  const [owner, name]=repoShort(repo).split('/');
-  return {id:name.toLowerCase(), name, repo, author:{name:owner}};
+  const [owner, name]=repoShort(repo).split('/'), own=dir? dir.split('/').pop() : name;
+  return {id:own.toLowerCase(), name:own, repo, ...(dir? {path:dir} : {}), author:{name:owner}};
 }
 
 /* ============================================================
@@ -56,12 +66,13 @@ async function repoFile(repo, path, max=MAX_FILE){
     return {path:decodeURIComponent(p), text, url: gh? `${repo}/blob/HEAD/${p}` : `${repo}/src/branch/HEAD/${p}`};
   }catch(e){ return null; }
 }
-/* A faceplate file named by a label file: an SVG as it is, an image wrapped as an upload is (imageFaceplate) */
-async function repoFaceplate(repo, path){
+/* A faceplate file named by a label file, its path from the label file's folder (dir): an SVG as it is, an image
+   wrapped as an upload is (imageFaceplate) */
+async function repoFaceplate(repo, path, dir=''){
   if(!FP_PATH.test(path||'')) return null;
-  if(/\.svg$/i.test(path)){ const f=await repoFile(repo, path, MAX_FACEPLATE); return f && f.text; }
+  if(/\.svg$/i.test(path)){ const f=await repoFile(repo, inFolder(dir,path), MAX_FACEPLATE); return f && f.text; }
   const r=repoParts(repo); if(!r) return null;
-  const p=path.split('/').map(encodeURIComponent).join('/');
+  const p=inFolder(dir,path).split('/').map(encodeURIComponent).join('/');
   return faceplateAt(r.host==='github.com'? `https://raw.githubusercontent.com/${r.owner}/${r.name}/HEAD/${p}` : `https://codeberg.org/api/v1/repos/${r.owner}/${r.name}/raw/${p}`, path);
 }
 /* the faceplate file at url; its path says whether it is an SVG or an image */
@@ -75,21 +86,22 @@ async function faceplateAt(url, path){
     return (await imageFaceplate(new Blob([blob],{type}))).svg;
   }catch(e){ return null; }
 }
-async function repoReadme(repo){
-  for(const n of ['README.md','readme.md','Readme.md']){ const f=await repoFile(repo,n); if(f) return f; }
+async function repoReadme(repo, dir=''){
+  for(const n of ['README.md','readme.md','Readme.md']){ const f=await repoFile(repo,inFolder(dir,n)); if(f) return f; }
   return null;
 }
 /* relative links to Markdown files that look like the manual, going by the link's text, its path and the words
    before it in the same clause of the line (Creek: "**Firmware and manual**: [daisy/README.md](daisy/README.md)";
-   "Manual: [a.html](a.html) · Report: [REPORT.md](REPORT.md)" is two clauses, so the report doesn't count) */
-function manualLinks(md){
-  const out=[];
+   "Manual: [a.html](a.html) · Report: [REPORT.md](REPORT.md)" is two clauses, so the report doesn't count).
+   Paths come back from the repository's root; dir is the README's folder. */
+function manualLinks(md, dir=''){
+  const out=[], self=inFolder(dir,'readme.md').toLowerCase();
   for(const m of md.matchAll(/\[([^\]]*)\]\(([^)\s]+)\)/g)){
     const [,text,href]=m, before=md.slice(md.lastIndexOf('\n',m.index)+1, m.index).split(/\s[·|]\s|[.;]\s/).pop();
     const path=href.split('#')[0];
     if(!path || /^[a-z][a-z0-9+.-]*:|^\//i.test(path) || !/\.md$/i.test(path) || !/manual|controls|usage|guide/i.test(text+' '+path+' '+before)) continue;
-    let resolved; try{ resolved=decodeURIComponent(new URL(path,'https://r/').pathname.slice(1)); }catch(e){ continue; }
-    if(!/^readme\.md$/i.test(resolved) && !out.includes(resolved)) out.push(resolved);
+    let resolved; try{ resolved=decodeURIComponent(new URL(path,'https://r/'+inFolder(dir,'')).pathname.slice(1)); }catch(e){ continue; }
+    if(resolved.toLowerCase()!==self && !out.includes(resolved)) out.push(resolved);
   }
   return out.slice(0,2);
 }
@@ -114,7 +126,7 @@ function labelFileDoc(d, repo){
     const c={}; for(const [k,v] of Object.entries(o)) if(LABEL_KEY.test(k)) c[k]=str(v, k==='main'? LIMITS.line : k==='midi'? LIMITS.midi : LIMITS.line2);
     labels[id]=c;
   }
-  const fw={}; for(const [k,n] of Object.entries({name:LIMITS.name,author:LIMITS.author,version:LIMITS.version,description:LIMITS.desc,notes:LIMITS.notes,repo:200,authorUrl:200})) fw[k]=str(s.firmware[k],n);
+  const fw={}; for(const [k,n] of Object.entries({name:LIMITS.name,author:LIMITS.author,version:LIMITS.version,description:LIMITS.desc,notes:LIMITS.notes,repo:200,path:200,authorUrl:200})) fw[k]=str(s.firmware[k],n);
   const num=v=>Number.isFinite(v)? v : 0;
   const offs=o=>Object.fromEntries(Object.entries(o||{}).filter(([k,v])=>v&&typeof v==='object').map(([k,v])=>[k,{x:num(v.x),y:num(v.y),...(ROTS.includes(v.r)&&v.r?{r:v.r}:{})}]));
   return {...emptyDoc(), firmware:{...emptyDoc().firmware,...fw}, labels,
@@ -129,9 +141,10 @@ function labelFileDoc(d, repo){
 /* What the library and designer show for a directory entry, in this order:
    1. the repository's simple-touch-labels.json, made by its creator in the designer
    2. labels a script reads from its README (and a linked manual)
-   3. the entry alone, with blank labels */
+   3. the entry alone, with blank labels
+   For an entry with a path, all three come from that folder. */
 const repoReads = {};
-const readRepo = p => repoReads[p.repo] ||= readRepoNow(p).catch(()=>({doc:communityDoc(p), source:'none', files:[]}));
+const readRepo = p => repoReads[p.repo+'|'+(p.path||'')] ||= readRepoNow(p).catch(()=>({doc:communityDoc(p), source:'none', files:[]}));
 /* A label file's text as a doc, with its faceplate read by faceplate(path) and cleaned; null if it isn't one */
 async function labelDocOf(text, repo, faceplate){
   let d=null; try{ d=labelFileDoc(JSON.parse(text), repo); }catch(e){}
@@ -144,16 +157,18 @@ async function labelDocOf(text, repo, faceplate){
   return d;
 }
 async function readRepoNow(p){
-  const base=communityDoc(p);
-  const lf=await repoFile(p.repo, LABEL_FILE);
+  const base=communityDoc(p), dir=p.path||'';
+  const lf=await repoFile(p.repo, inFolder(dir,LABEL_FILE));
   if(lf){
-    const d=await labelDocOf(lf.text, p.repo, path=>repoFaceplate(p.repo, path));
+    const d=await labelDocOf(lf.text, p.repo, path=>repoFaceplate(p.repo, path, dir));
     if(d){
       for(const k of ['name','author','description','repo','authorUrl']) if(!d.firmware[k].trim()) d.firmware[k]=base.firmware[k];
+      d.firmware.path=dir;   // where the file is, whatever it says
+      useDirTags(d, p);
       return {doc:d, source:'file', files:[lf]};
     }
   }
-  const rd=await readmeLabels(p.repo);
+  const rd=await readmeLabels(p.repo, dir);
   if(!rd) return {doc:base, source:'none', files:[]};
   const {files, ex}=rd;
   if(!ex.found.length) return {doc:base, source:'none', files};
@@ -161,11 +176,12 @@ async function readRepoNow(p){
   return {doc:base, source:'readme', files, found:ex.found, modes:ex.modes};
 }
 
-/* a repository's README and the manual it links to, and the labels a script reads from them; null without a README */
-async function readmeLabels(repo){
-  const rd=await repoReadme(repo); if(!rd) return null;
+/* a repository's (or folder's) README and the manual it links to, and the labels a script reads from them; null
+   without a README */
+async function readmeLabels(repo, dir=''){
+  const rd=await repoReadme(repo, dir); if(!rd) return null;
   const files=[rd];
-  for(const path of manualLinks(rd.text)){ const f=await repoFile(repo,path); if(f) files.push(f); }
+  for(const path of manualLinks(rd.text, dir)){ const f=await repoFile(repo,path); if(f) files.push(f); }
   return {files, ex:extractLabels(files)};
 }
 
@@ -423,14 +439,15 @@ function loadLib(name){
   });
 }
 const readmeReqs = {};
-const readmeOf = repo => readmeReqs[repo] ||= repoReadme(repo).then(f=>{ if(!f) delete readmeReqs[repo]; return f; });
+const readmeOf = (repo, dir='') => { const k=repo+'|'+dir; return readmeReqs[k] ||= repoReadme(repo, dir).then(f=>{ if(!f) delete readmeReqs[k]; return f; }); };
 
-/* where a README's relative paths point: raw (images, videos) and page (links) */
-function repoBases(repo){
+/* where the relative paths of a README in folder dir point: raw (images, videos) and page (links) */
+function repoBases(repo, dir=''){
   const r=repoParts(repo); if(!r) return null;
+  const d=inFolder(dir,'');
   return r.host==='github.com'
-    ? {raw:`https://raw.githubusercontent.com/${r.owner}/${r.name}/HEAD/`, page:`${repo}/blob/HEAD/`}
-    : {raw:`https://codeberg.org/api/v1/repos/${r.owner}/${r.name}/raw/`, page:`${repo}/src/branch/HEAD/`};
+    ? {raw:`https://raw.githubusercontent.com/${r.owner}/${r.name}/HEAD/${d}`, page:`${repo}/blob/HEAD/${d}`}
+    : {raw:`https://codeberg.org/api/v1/repos/${r.owner}/${r.name}/raw/${d}`, page:`${repo}/src/branch/HEAD/${d}`};
 }
 /* an http(s) URL against a base, else '' (DOMPurify has already taken out javascript: and the like) */
 function absUrl(u, base){
@@ -444,16 +461,22 @@ const YOUTUBE_RE = /^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?(?:\S*&)
 /* ============================================================
    THE FIRMWARE CARDS: the library's home and the designer's preview of one. A card's text is other people's, so it is
    escaped here, and its colours, links and paths pass only as plain values.
-   o = {themes (a design's themes), known (tag spellings in use), file(path, ext) → the address of a repository file}
+   o = {themes (a design's themes), known (tag spellings in use), file(path, ext) → the address of a repository file,
+   collections (a Map of a collection's title by its id, from the index)}
+   A card from the index (scripts/community-index.mjs) has its tags as `tags`: the directory's, else the label file's.
+   The designer's preview has only the listing's.
    ============================================================ */
 const LABELS_FROM = {file:'Labels by the creator', readme:'Labels read from the README', none:'No labels yet'};
 const cardTags = (c,L) => [c.play&&'Play', c.live&&'Live link', c.oled&&'OLED', L.video&&'Video', L.audio&&'Sound', LABELS_FROM[c.labels], c.release&&[c.release.tag,c.release.date].filter(Boolean).join(' · ')].filter(Boolean);
+const cardOwnTags = (c,L) => Array.isArray(c.tags)? tagsOf(c.tags) : L.tags||[];
+/* the collections a card is in, as {id, title}: only those the index names (o.collections, a Map) */
+const cardColls = (c,o) => !(o.collections instanceof Map)? [] : (Array.isArray(c.collections)? c.collections : []).filter(id=>o.collections.has(id)).map(id=>({id, title:o.collections.get(id)}));
 /* every tag in a community index, in its order: the spellings in use */
-const indexTags = cards => cards.flatMap(c=>listingOf(c && c.listing)?.tags||[]);
-/* a file in the firmware's repository, as its raw address */
-function repoRaw(repo, path, ext){
-  const r=repoFilePath(path, ext) && repoParts(repo);
-  return !r? '' : r.host==='github.com'? `https://raw.githubusercontent.com/${r.owner}/${r.name}/HEAD/${path}` : `https://codeberg.org/api/v1/repos/${r.owner}/${r.name}/raw/${path}`;
+const indexTags = cards => cards.flatMap(c=>c? cardOwnTags(c, {}) : []);
+/* a file in the firmware's repository, its path from the firmware's folder (dir), as its raw address */
+function repoRaw(repo, path, ext, dir=''){
+  const r=repoFilePath(path, ext) && repoParts(repo), p=inFolder(dir,path);
+  return !r? '' : r.host==='github.com'? `https://raw.githubusercontent.com/${r.owner}/${r.name}/HEAD/${p}` : `https://codeberg.org/api/v1/repos/${r.owner}/${r.name}/raw/${p}`;
 }
 /* The card's picture without listing.image: the panel with no labels and no faceplate, in the theme the creator's file
    opens in and with their panel colours (c.theme, c.panel). */
@@ -474,18 +497,18 @@ function cardThumb(c, themes){
 /* a card's picture and text: the same in the small card and at the head of the open card's row */
 function cardInner(p, c, o){
   const L=listingOf(c.listing)||{}, img= L.image? o.file(L.image, LISTING_EXT.image) : '', by=p.author?.name||'';
-  const own=(L.tags||[]).map(t=>tagSpelling(t,o.known)), tags=cardTags(c,L);
-  return {keys:own.map(tagKey).join(' '), html:`<span class="pic">${img? `<img src="${escAttr(img)}" alt="" loading="lazy">` : cardThumb(c, o.themes)}</span>`
+  const own=cardOwnTags(c,L).map(t=>tagSpelling(t,o.known)), tags=cardTags(c,L), colls=cardColls(c,o);
+  return {keys:own.map(tagKey).join(' '), colls:colls.map(x=>x.id).join(' '), html:`<span class="pic">${img? `<img src="${escAttr(img)}" alt="" loading="lazy">` : cardThumb(c, o.themes)}</span>`
     +`<span class="body"><b>${esc(p.name)}</b>${by? `<span class="by">${esc(by)}</span>` : ''}${p.description? `<span class="txt">${esc(p.description)}</span>` : ''}`
-    +(own.length||tags.length? `<span class="tags">${own.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}${tags.map(t=>`<span>${esc(t)}</span>`).join('')}</span>` : '')+'</span>'};
+    +(colls.length||own.length||tags.length? `<span class="tags">${colls.map(x=>`<span class="coll">${esc(x.title)}</span>`).join('')}${own.map(t=>`<span class="tag">${esc(t)}</span>`).join('')}${tags.map(t=>`<span>${esc(t)}</span>`).join('')}</span>` : '')+'</span>'};
 }
 /* links that open in a new tab; outside the card's button, which can't hold them */
 const linksHTML = list => list.map(l=>`<a href="${escAttr(l.url)}" target="_blank" rel="noopener">${esc(linkName(l))} ↗</a>`).join('');
 /* the small card shows the first two links (cardLinks): the open card has them all */
 const CARD_LINKS = 2;
 function cardHTML(p, c, o){
-  const i=cardInner(p,c,o), ln=cardLinks(p.repo, listingOf(c.listing)).slice(0,CARD_LINKS);
-  return `<article class="fwcard" data-id="${escAttr(p.id)}" data-tags="${escAttr(i.keys)}"><button type="button" class="fwsum" aria-expanded="false">${i.html}</button>`
+  const i=cardInner(p,c,o), ln=cardLinks(p.repo, listingOf(c.listing), p.path).slice(0,CARD_LINKS);
+  return `<article class="fwcard" data-id="${escAttr(p.id)}" data-tags="${escAttr(i.keys)}" data-colls="${escAttr(i.colls)}"><button type="button" class="fwsum" aria-expanded="false">${i.html}</button>`
     +(ln.length? `<div class="fwlinks">${linksHTML(ln)}</div>` : '')+'</article>';
 }
 /* A listing's videos and sounds, each with its description. A YouTube video is a still with a play button (the still
@@ -526,10 +549,10 @@ const ALERTS = {NOTE:'Note', TIP:'Tip', IMPORTANT:'Important', WARNING:'Warning'
 const slugOf = t => t.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu,'').replace(/ /g,'-');
 let chartCount = 0;
 
-/* README text → a fragment to put in the page. dark picks the flowcharts' colours. */
-async function readmeFragment(md, repo, dark){
+/* README text → a fragment to put in the page. dark picks the flowcharts' colours. dir: the README's folder. */
+async function readmeFragment(md, repo, dark, dir=''){
   const [marked, purify]=await Promise.all([loadLib('marked'), loadLib('DOMPurify')]);
-  const B=repoBases(repo);
+  const B=repoBases(repo, dir);
   const frag=purify.sanitize(marked.parse(md,{gfm:true}), {RETURN_DOM_FRAGMENT:true, SANITIZE_NAMED_PROPS:true,
     FORBID_TAGS:['style','form','button','textarea','select','option'], FORBID_ATTR:['style']});
   const make=(tag,attrs)=>Object.assign(document.createElement(tag),attrs);
@@ -593,27 +616,28 @@ async function readmeFragment(md, repo, dark){
 }
 
 /* The page's README section (<details id="readme"> with #readmeName and #readmeBody), collapsed under the manual.
-   Read and drawn when opened, again when the repository changes or the page turns light or dark while it is open. */
-const RM = {repo:'', drawn:''};
-function readmeSection(repo){
+   Read and drawn when opened, again when the repository or folder changes or the page turns light or dark while it
+   is open. */
+const RM = {repo:'', dir:'', drawn:''};
+function readmeSection(repo, dir=''){
   const d=document.getElementById('readme'); if(!d) return;
   if(!d.dataset.bound){ d.dataset.bound='1'; d.addEventListener('toggle',()=>{ if(d.open) drawReadme(); }); }
-  RM.repo= repo||''; d.hidden=!RM.repo;
-  document.getElementById('readmeName').textContent= RM.repo? repoShort(RM.repo) : '';
+  RM.repo= repo||''; RM.dir= RM.repo? dir : ''; d.hidden=!RM.repo;
+  document.getElementById('readmeName').textContent= RM.repo? sourceShort(RM.repo, RM.dir) : '';
   if(d.open) drawReadme();
 }
 async function drawReadme(){
-  const repo=RM.repo, dark=!document.body.classList.contains('ui-light'), key=repo+'|'+dark;
+  const {repo, dir}=RM, dark=!document.body.classList.contains('ui-light'), src=repo+'|'+dir, key=src+'|'+dark, name=esc(sourceShort(repo, dir));
   if(!repo || RM.drawn===key) return;
   RM.drawn=key;
   const box=document.getElementById('readmeBody'), gone=()=>RM.drawn!==key;
-  if(box.dataset.repo!==repo){ box.dataset.repo=''; box.innerHTML='<p class="hint">Reading the README…</p>'; }
-  const f=await readmeOf(repo); if(gone()) return;
-  if(!f){ RM.drawn=''; box.innerHTML=`<p class="hint">No README.md in <a href="${escAttr(repo)}" target="_blank">${esc(repoShort(repo))}</a>.</p>`; return; }
-  const src=`<p class="hint rm-src">The README of <a href="${escAttr(f.url)}" target="_blank" rel="noopener">${esc(repoShort(repo))}</a>, as it is on its default branch. Images and videos load from where it points to.</p>`;
+  if(box.dataset.src!==src){ box.dataset.src=''; box.innerHTML='<p class="hint">Reading the README…</p>'; }
+  const f=await readmeOf(repo, dir); if(gone()) return;
+  if(!f){ RM.drawn=''; box.innerHTML=`<p class="hint">No README.md in <a href="${escAttr(sourceUrl(repo, dir))}" target="_blank">${name}</a>.</p>`; return; }
+  const top=`<p class="hint rm-src">The README of <a href="${escAttr(f.url)}" target="_blank" rel="noopener">${name}</a>, as it is on its default branch. Images and videos load from where it points to.</p>`;
   try{
-    const frag=await readmeFragment(f.text, repo, dark); if(gone()) return;
+    const frag=await readmeFragment(f.text, repo, dark, dir); if(gone()) return;
     const body=document.createElement('div'); body.className='md rm'; body.append(frag);
-    box.innerHTML=src; box.append(body); box.dataset.repo=repo;
-  }catch(e){ if(gone()) return; RM.drawn=''; box.innerHTML=src+`<p class="hint">It could not be drawn here (${esc(e.message)}). <a href="${escAttr(f.url)}" target="_blank" rel="noopener">Read it in the repository</a>.</p>`; }
+    box.innerHTML=top; box.append(body); box.dataset.src=src;
+  }catch(e){ if(gone()) return; RM.drawn=''; box.innerHTML=top+`<p class="hint">It could not be drawn here (${esc(e.message)}). <a href="${escAttr(f.url)}" target="_blank" rel="noopener">Read it in the repository</a>.</p>`; }
 }

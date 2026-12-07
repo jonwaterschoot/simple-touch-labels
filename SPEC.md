@@ -11,11 +11,13 @@ Only the first two rows are needed for a listing. Each of the others adds one th
 | `README.md` with a controls table | Root, default branch | People. The library shows it under the manual, and reads labels from it when there is no label file |
 | The firmware, a `.bin` | An asset of the latest release | **Upload to device…** |
 | `simple-touch-labels.json` | Root, default branch | The control map, the creator's look, and which browser build may be played |
+
+A repository can hold several firmwares, one per folder. The directory entry then names the firmware's folder as `path`, such as `touchtape`, and that folder takes the place of the root everywhere in this document: the README, the label file and the paths it names. The repository's releases belong to all of its firmwares, so **Upload to device…** links to the folder and takes a `.bin` from this computer.
 | Faceplate (SVG, PNG, JPG, WebP, GIF or AVIF) | The path the label file names, `img/faceplate.svg` by default | Drawn on the panel |
 | Browser builds, `<name>-<hash>.wasm` | The `simple-touch-web` branch, written by `.github/workflows/browser-build.yml` | **Play**, for the one build the label file approves |
 | Web app | `docs/`, served by GitHub Pages | Optional. The manual and Play at the creator's own address |
 
-The repository is public, on GitHub or Codeberg. Its entry in the [Synthux community directory](https://github.com/Synthux-Academy/community-instruments) (`projects/<id>.json`: name, author, description, repository) lives in the directory, not in the firmware repository. A label file never repeats what the entry holds about flashing (`firmware.asset_pattern`, `hardware`, `min_bootloader`).
+The repository is public, on GitHub or Codeberg. Its entry in the [Synthux community directory](https://github.com/Synthux-Academy/community-instruments) (`projects/<id>.json`: name, author, description, repository, folder and tags) lives in the directory, not in the firmware repository. The library's card shows the entry's tags and the collections it is in, such as Residency 2026. A label file never repeats what the entry holds about flashing (`firmware.asset_pattern`, `hardware`, `min_bootloader`).
 
 ## `simple-touch-labels.json`
 
@@ -25,7 +27,7 @@ Three rules keep it small:
 
 1. A reader uses the keys it knows and skips the rest. A printed label sheet needs only [Labels](#labels).
 2. Text is plain text. Only `firmware.notes` is Markdown. A reader escapes all of it.
-3. Paths point into the same repository, relative to its root, without `..`.
+3. Paths point into the same repository, relative to its root (or to the firmware's folder), without `..`.
 
 [schema/simple-touch-labels.schema.json](schema/simple-touch-labels.schema.json) is the same in JSON Schema (draft 2020-12). To check a file: `npx ajv-cli validate --spec=draft2020 -s schema/simple-touch-labels.schema.json -d simple-touch-labels.json`.
 
@@ -48,7 +50,7 @@ The smallest file:
 | Key | Value |
 |---|---|
 | `format` | `"simple-touch-manual/3"` |
-| `firmware` | `name` (40 characters), `author` (60), `version` (16), `description` (300), `notes` (Markdown, 8000). Also `repo` (the repository's address, no trailing `/` or `.git`) and `authorUrl` (`https://…`) |
+| `firmware` | `name` (40 characters), `author` (60), `version` (16), `description` (300), `notes` (Markdown, 8000). Also `repo` (the repository's address, no trailing `/` or `.git`), `path` (the firmware's folder in a repository it shares with other firmwares, such as `touchtape`) and `authorUrl` (`https://…`) |
 | `labels` | One object per control, by control id |
 | `modifiers` | Control ids that give the other controls a second function: pads, knobs or faders. `[]` for none. A file without the key is read as `["P10", "P11"]`, as older files meant |
 
@@ -130,7 +132,6 @@ Optional. What the library's card for the firmware adds to the directory entry, 
 
 ```json
 "listing": {
-  "tags": ["Synth", "Ambient"],
   "image": "img/card.png",
   "video": [
     { "src": "https://youtu.be/…", "text": "A first patch.\nRecorded straight from the output." },
@@ -146,7 +147,7 @@ Optional. What the library's card for the firmware adds to the directory entry, 
 
 | Key | What it holds |
 |---|---|
-| `tags` | Up to 6 words of at most 24 characters, such as Synth, FX or Ambient. Tags that differ only in capitals, spaces or punctuation count as one, and the library shows the spelling already in use |
+| `tags` | Deprecated: the card shows the directory entry's `tags`. These count only for an entry without them. Up to 6 words of at most 24 characters, such as Synth, FX or Ambient. Tags that differ only in capitals, spaces or punctuation count as one, and the library shows the spelling already in use |
 | `image` | A picture in the repository for the card (`img/card.png`; PNG, JPG or WebP). Without it the card draws the panel in the file's theme and panel colours |
 | `video` | A list of up to 6 entries. `src` is an `https://` link, to YouTube (a Short shows in portrait) or to a video file (`.mp4`, `.m4v`, `.mov`, `.webm`), or a short clip in the repository (`media/demo.mp4`, not stored with Git LFS) |
 | `links` | A list of up to 4 entries, `{ "url": "https://…", "text": "Project website" }`. `text` is optional, one line of up to 40 characters. Without it the link shows its address. The repository (`firmware.repo`) is always the first link and is not repeated here. The small card shows the first two links, the open card and the manual all of them. A video here is only linked: to play it on the card, add it to `video` |
@@ -161,6 +162,8 @@ A YouTube video shows as a still with a play button. The library keeps the still
 - **Not a label file:** no `labels` object or no `firmware` object, invalid JSON, or over 400 KB. The library then reads the README. It does not check `format` today.
 - **Labels:** dropped for an unknown control id or key. Text is cut to its length.
 - **Missing name, author, description, repository:** taken from the directory entry.
+- **`firmware.path`:** the library reads the folder the directory entry names, whatever the file says.
+- **`listing.tags`:** replaced by the directory entry's `tags` when it has them.
 - **`emulator`:** dropped unless `embed` is `"allowed"`, `abi` is `simple-touch-web/1`, `sha256` is 64 hex digits and `wasm` is under the same repository's raw files or its owner's Pages. A `link-only` block needs an `https://` `url`.
 - **`modes`:** dropped for another switch. A position without a name, or named twice, is left out.
 - **Look:** only plain numbers, colours and known words pass. Fonts are Google Fonts families. A faceplate path outside the pattern above is ignored.

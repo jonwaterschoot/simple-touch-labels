@@ -204,7 +204,7 @@ applyDesign();
    DATA
    ============================================================ */
 const FW_FIELDS = ['name','author','version','description','notes'];
-function emptyDoc(){ return {firmware:{name:'',author:'',version:'',description:'',notes:'',repo:'',authorUrl:''}, labels:{},modifiers:[], combos:[], faceplate:'', faceplateRef:'', faceplateFile:'', look:null, customs:[], offsets:{phone:{},desktop:{}}, modTypes:{}, fpStyle:{}, emulator:null, modes:null, device:null, oled:null, fpDesktop:null, fpLabels:null, listing:null}; }
+function emptyDoc(){ return {firmware:{name:'',author:'',version:'',description:'',notes:'',repo:'',path:'',authorUrl:''}, labels:{},modifiers:[], combos:[], faceplate:'', faceplateRef:'', faceplateFile:'', look:null, customs:[], offsets:{phone:{},desktop:{}}, modTypes:{}, fpStyle:{}, emulator:null, modes:null, device:null, oled:null, fpDesktop:null, fpLabels:null, listing:null}; }
 /* A label file's listing block, for the library's cards: tags, a card image (a file in the repository), lists of
    videos and sounds, and links. A video or sound is {src, text}: src a link or a file in the repository, text an
    optional description. Older files hold one address as a string. A link is {url, text}: up to 4, shown after the
@@ -251,8 +251,8 @@ function listingOf(l, repo=''){
   if(links.length) out.links=links;
   return Object.keys(out).length? out : null;
 }
-/* the repository first, then the listing's links without it */
-const cardLinks=(repo,L)=>[...(REPO_RE.test(repo||'')? [{url:repo, text:repoShort(repo)}] : []), ...((L && L.links)||[]).filter(x=>x.url!==repo)];
+/* the repository (or the firmware's folder in it) first, then the listing's links without it */
+const cardLinks=(repo,L,dir='')=>[...(REPO_RE.test(repo||'')? [{url:sourceUrl(repo,dir), text:sourceShort(repo,dir)}] : []), ...((L && L.links)||[]).filter(x=>x.url!==repo)];
 /* a link's words: its text, else the address without https:// and www., cut at 40 characters */
 const linkName=l=> l.text || l.url.replace(/^https:\/\/(www\.)?/,'').replace(/\/$/,'').replace(/^(.{39}).{2,}$/,'$1…');
 function normalise(d){
@@ -394,7 +394,7 @@ function cleanData(){
     const c={}; for(const [k,v] of Object.entries(o)) if(v&&v.trim()) c[k]=v.trim();
     if(Object.keys(c).length) labels[id]=c;
   }
-  // Fabio's five firmware fields are always written; this editor's extras (repo, authorUrl) only when filled in
+  // Fabio's five firmware fields are always written; this editor's extras (repo, path, authorUrl) only when filled in
   const fw={}; for(const [k,v] of Object.entries(doc.firmware)){ const t=String(v||'').trim(); if(t||FW_FIELDS.includes(k)) fw[k]=t; }
   const out={format:'simple-touch-manual/3', firmware:fw, labels, modifiers:mods().filter(m=>!isCombo(m))};
   if(mods().some(isCombo)) out.combos=mods().filter(isCombo);   // next to modifiers, so readers of the format that don't know combos skip them
@@ -498,6 +498,19 @@ async function resolveFaceplate(d){
 const REPO_RE = /^https:\/\/(github\.com|codeberg\.org)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const normRepo = url => String(url||'').trim().replace(/\/+$/,'').replace(/\.git$/,'');
 const repoShort = url =>String(url||'').replace(/^https:\/\/(github\.com|codeberg\.org)\//,'');
+/* A firmware in a folder of a repository it shares with others (a directory entry's path, the label file's
+   firmware.path): its label file, README and the files they name are in that folder. Same pattern as the directory's. */
+const FOLDER_RE = /^(?=.{1,200}$)[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+const inFolder = (dir, path) => dir? dir+'/'+path : path;
+const sourceShort = (repo, dir) => repoShort(repo)+(dir? '/'+dir : '');
+/* the folder's page: Codeberg has no tree/HEAD, and src/HEAD redirects to the default branch */
+const sourceUrl = (repo, dir) => !dir? repo : /^https:\/\/codeberg\.org\//.test(repo)? `${repo}/src/HEAD/${dir}` : `${repo}/tree/HEAD/${dir}`;
+/* a repository's address, or a folder's page in it (github.com/o/r/tree/main/dir, codeberg.org/o/r/src/branch/main/dir),
+   as {repo, path}. A branch name with a / in it reads as part of the folder. */
+function repoAndFolder(url){
+  const u=normRepo(url), m=u.match(/^(https:\/\/(?:github\.com|codeberg\.org)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)\/(?:tree\/[^/]+|src\/(?:(?:branch|tag|commit)\/[^/]+|HEAD))\/(.+)$/);
+  return m && FOLDER_RE.test(m[2])? {repo:m[1], path:m[2]} : {repo:u, path:''};
+}
 
 /* A browser build of the firmware (simple-touch-web), as its author approved it in the label file:
    {wasm, abi, sha256, embed:'allowed'|'link-only', url?, oled?}. 'allowed' lets the library play it;
@@ -1922,7 +1935,7 @@ footer a{color:inherit}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${panelDefs()}</defs></svg>
 <main>
-<header><h1>${esc(fw.name||'Simple Touch')}</h1>${fw.author||fw.version?`<p class="by">${esc([fw.author,fw.version&&'v'+fw.version].filter(Boolean).join(' · '))}</p>`:''}${fw.description?`<p>${esc(fw.description)}</p>`:''}${(lk=>lk.length?`<p>${lk.map(l=>`<a href="${escAttr(l.url)}">${esc(linkName(l))}</a>`).join(' · ')}</p>`:'')(cardLinks(normRepo(fw.repo), doc.listing))}</header>
+<header><h1>${esc(fw.name||'Simple Touch')}</h1>${fw.author||fw.version?`<p class="by">${esc([fw.author,fw.version&&'v'+fw.version].filter(Boolean).join(' · '))}</p>`:''}${fw.description?`<p>${esc(fw.description)}</p>`:''}${(lk=>lk.length?`<p>${lk.map(l=>`<a href="${escAttr(l.url)}">${esc(linkName(l))}</a>`).join(' · ')}</p>`:'')(cardLinks(normRepo(fw.repo), doc.listing, FOLDER_RE.test(fw.path||'')? fw.path : ''))}</header>
 <div class="tools">${ml.length?`<div class="seg" role="group" aria-label="Mode">${modes.map((m,i)=>`<button type="button" data-mode="${i}" aria-pressed="${i===cur}">${esc(m.name)}</button>`).join('')}</div>`:''}${sec?'<div class="seg" role="group" aria-label="Functions"><button type="button" data-part="main" aria-pressed="true">Main functions</button><button type="button" data-part="second" aria-pressed="false">Secondary functions</button></div>':''}<span class="sp"></span><button type="button" id="themeBtn"></button><button type="button" onclick="print()">Print</button></div>
 ${figs.join('\n')}
 ${tables}

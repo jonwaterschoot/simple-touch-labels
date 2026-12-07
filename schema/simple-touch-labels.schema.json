@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://jonwaterschoot.github.io/simple-touch-labels/schema/simple-touch-labels.schema.json",
   "title": "Simple Touch label file",
-  "description": "simple-touch-labels.json at the root of a firmware repository. Described in SPEC.md. Keys not listed here are allowed, and readers skip them.",
+  "description": "simple-touch-labels.json at the root of a firmware repository, or of the firmware's folder in a repository it shares with other firmwares. Described in SPEC.md. Keys not listed here are allowed, and readers skip them.",
   "type": "object",
   "required": ["format", "firmware", "labels", "modifiers"],
   "properties": {
@@ -20,6 +20,12 @@
           "description": "Empty, or the repository's address without a trailing slash or .git.",
           "type": "string",
           "pattern": "^(https://(github\\.com|codeberg\\.org)/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+)?$"
+        },
+        "path": {
+          "description": "Empty, or the firmware's folder in a repository it shares with other firmwares, such as \"touchtape\". The community directory's pattern. Readers use the folder the directory entry names.",
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^([A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*)?$"
         },
         "authorUrl": { "type": "string", "pattern": "^(https://\\S+)?$" }
       }
@@ -96,10 +102,14 @@
     "font": { "type": "object" },
     "view": { "type": "object" },
     "listing": {
-      "description": "The firmware's card in the library: tags, a card image (a file in the repository), videos and sounds (each a link or a file in the repository, with an optional description), and up to 4 links shown after the repository.",
+      "description": "The firmware's card in the library: a card image (a file in the repository), videos and sounds (each a link or a file in the repository, with an optional description), and up to 4 links shown after the repository.",
       "type": "object",
       "properties": {
-        "tags": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 24 } },
+        "tags": {
+          "description": "Deprecated. The library shows the community directory entry's tags, and reads these only for an entry without them.",
+          "deprecated": true,
+          "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 24 }
+        },
         "image": { "type": "string" },
         "video": { "$ref": "#/$defs/media" },
         "audio": { "$ref": "#/$defs/media" },

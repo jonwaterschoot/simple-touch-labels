@@ -68,7 +68,7 @@
     <h2 id="labels">How the library finds labels</h2>
     <p>The official firmware (TouchBass, Touch FX, Touch String, Audrey II Touch) have labels checked by hand. For the community firmware under <b>Community</b>, the library tries, in this order:</p>
     <ol>
-      <li><b>The creator's label file.</b> A <code>simple-touch-labels.json</code> at the root of the repository's default branch, made in the designer. Shown as is, first in the creator's own look (the <b>Creator</b> theme), and with their faceplate if the file names one.</li>
+      <li><b>The creator's label file.</b> A <code>simple-touch-labels.json</code> at the root of the repository's default branch (or in the firmware's folder, for a repository with several firmwares), made in the designer. Shown as is, first in the creator's own look (the <b>Creator</b> theme), and with their faceplate if the file names one.</li>
       <li><b>Auto-extracted from the README.</b> A script reads <code>README.md</code>, and a Markdown manual it links to, for control names (S30, P03, Switch A…) and the words next to them. These labels are a guess: they can be incomplete or shortened. The library marks them as auto-extracted and lists the line each one came from. When the README has a section per mode, the drawing shows one mode at a time, with a button for each.</li>
       <li><b>Nothing found.</b> The drawing shows the Synthux names, with a link to the designer.</li>
     </ol>

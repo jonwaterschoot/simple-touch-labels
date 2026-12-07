@@ -21,7 +21,7 @@ function newerBootloader(min){
   return !!m && (+m[1]>BOOTLOADER_VERSION[0] || (+m[1]===BOOTLOADER_VERSION[0] && +(m[2]||0)>BOOTLOADER_VERSION[1]));
 }
 async function directoryFirmware(repo){
-  try{ const f=(await loadDirectory()).find(p=>p.repo===normRepo(repo))?.firmware; return f && typeof f==='object'? f : {}; }catch(e){ return {}; }
+  try{ const f=(await loadDirectory()).find(p=>sameSource(p,normRepo(repo)))?.firmware; return f && typeof f==='object'? f : {}; }catch(e){ return {}; }
 }
 
 /* The first two words of a Cortex-M image: initial stack pointer, reset handler (odd: Thumb).
@@ -126,7 +126,8 @@ async function loadBootloader(){
   }catch(e){ return null; }
 }
 
-function openFlash({name='', repo=''}={}){
+/* path: the firmware's folder, for one in a repository it shares with others */
+function openFlash({name='', repo='', path=''}={}){
   const hasUsb=!!navigator.usb;
   const relUrl= repo? normRepo(repo)+'/releases/latest' : '';
   const d=document.createElement('dialog'); d.className='flash';
@@ -205,6 +206,8 @@ function openFlash({name='', repo=''}={}){
 
   (async()=>{
     if(!repo) return manual('Choose the firmware\'s <code>.bin</code> below.');
+    // the repository's releases belong to all of its firmwares
+    if(path) return manual(`This firmware is in the <a href="${escAttr(sourceUrl(normRepo(repo),path))}" target="_blank">${esc(path)}</a> folder of a shared repository. Download its <code>.bin</code> there, then choose it below.`);
     if(!FIRMWARE_PROXY) return manual(`Download the <code>.bin</code> from${relLink}, then choose it below.`);
     src.textContent='Reading the latest release…';
     let rel=null;

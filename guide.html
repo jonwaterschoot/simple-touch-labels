@@ -204,7 +204,7 @@ git push origin <span data-f="branch"></span></pre></li>
       </div></li>
       <li class="step"><span class="num" aria-hidden="true">2b</span><div class="card">
         <div class="head"><b>Directory entry</b><span class="tools"><span class="tool t-des">Designer</span><span class="tool">GitHub</span></span></div>
-        <p>Under <b>Firmware</b>, fill in what's missing: name, author, a one-line description (up to 200 characters) and the repository. Then <b>Directory entry…</b> checks the entry the way the directory does. <b>Open pull request…</b> opens GitHub with <code>projects/&lt;id&gt;.json</code> filled in. GitHub makes a fork for you first if you need one. Commit the file, then create the pull request.</p>
+        <p>Under <b>Firmware</b>, fill in what's missing: name, author, a one-line description (up to 200 characters) and the repository. Under <b>Library card</b>, up to 4 tags from the directory's list: Synth, FX, Sampler, Looper, Drum, Sequencer, Granular, Drone, Ambient, Generative, Experimental, MIDI, Utility. Then <b>Directory entry…</b> checks the entry the way the directory does. <b>Open pull request…</b> opens GitHub with <code>projects/&lt;id&gt;.json</code> filled in. GitHub makes a fork for you first if you need one. Commit the file, then create the pull request.</p>
         <p class="hint">Without the designer: fork the repository, add the file as <a href="https://github.com/Synthux-Academy/community-instruments/blob/main/CONTRIBUTING.md" target="_blank">CONTRIBUTING.md</a> describes, and open a pull request.</p>
         <details class="more"><summary>In detail</summary>
           <p class="hint" data-cap="entryCap"></p>
@@ -269,7 +269,7 @@ git push origin <span data-f="branch"></span></pre></li>
           <li>A function that needs pads held together, such as P10 + P11: add them under <b>Held together</b>. They get one column of their own, and neither pad has to be a modifier by itself.</li>
           <li>A switch that changes what everything does, such as a playmode switch: <b>Modes</b>. The labels without a mode are the print set, as wide as fits every mode. If the README has a heading per switch position, <b>Fill the modes from the README</b> reads them.</li>
           <li>The <b>MIDI</b> column if it sends or listens to MIDI, and <b>Notes</b> for what doesn't fit on a label.</li>
-          <li><b>Library card</b>, on the Firmware tab (optional): tags, links, videos, sounds and a picture for your firmware's card in the library, each video and sound with a short description. Links are other pages, such as a project website or a tutorial, up to 4 after the repository. A file you choose there goes into the Repository kit, at the path the label file names. The section shows the card as the library draws it.</li>
+          <li><b>Library card</b>, on the Firmware tab (optional): tags (the card shows your directory entry's, and <b>Directory entry…</b> puts these in it), links, videos, sounds and a picture for your firmware's card in the library, each video and sound with a short description. Links are other pages, such as a project website or a tutorial, up to 4 after the repository. A file you choose there goes into the Repository kit, at the path the label file names. The section shows the card as the library draws it.</li>
         </ul>
         <label class="chk"><input type="checkbox" data-c="labelled"> Every control the firmware uses has a label</label>
         <label class="chk"><input type="checkbox" data-c="preview"> <b>Preview in library</b> looks right, on phone and desktop layouts</label>
@@ -521,8 +521,8 @@ MIT. Built on [DaisySP](https://github.com/electro-smith/DaisySP).</pre>
     const gh=`https://github.com/${m[1]}/${m[2]}`, base={gh, owner:m[1], name:m[2], branch:'main', title:m[2], author:m[1], desc:''};
     return S.facts?.gh===gh? {...base, ...S.facts} : base;
   }
-  // laid out as the designer's dirJSON (editor.html): one field per line, author on one line
-  const dirJSON=e=>'{\n'+Object.entries(e).map(([k,v])=>`  ${JSON.stringify(k)}: `+(k==='author'? '{ '+Object.entries(v).map(([a,b])=>`${JSON.stringify(a)}: ${JSON.stringify(b)}`).join(', ')+' }' : JSON.stringify(v))).join(',\n')+'\n}';
+  // laid out as the designer's dirJSON (editor.html): one field per line, author on one line, a list on one line
+  const dirJSON=e=>'{\n'+Object.entries(e).map(([k,v])=>`  ${JSON.stringify(k)}: `+(k==='author'? '{ '+Object.entries(v).map(([a,b])=>`${JSON.stringify(a)}: ${JSON.stringify(b)}`).join(', ')+' }' : Array.isArray(v)? '['+v.map(x=>JSON.stringify(x)).join(', ')+']' : JSON.stringify(v))).join(',\n')+'\n}';
   function fill(){
     const F=facts(), o=F.owner, n=F.name, who=`<b>${esc(o+'/'+n)}</b>`, id=slugify(F.title), raw=`https://raw.githubusercontent.com/${o}/${n}/`;
     const v=String(F.tag||'').match(/^v?(\d+)\.(\d+)\.(\d+)$/), ntag= v? `v${v[1]}.${v[2]}.${+v[3]+1}` : 'v1.0.0';
@@ -532,7 +532,7 @@ MIT. Built on [DaisySP](https://github.com/electro-smith/DaisySP).</pre>
       rows:(F.rows||TEMPLATE_ROWS).join('\n'), entry:dirJSON(entry),
       emulator:`"emulator": {\n  "wasm": "${raw}simple-touch-web/${F.wasm||'<target>-<hash>.wasm'}",\n  "abi": "simple-touch-web/1",\n  "sha256": "${F.sha||'<64 characters from the run summary>'}",\n  "embed": "allowed"${F.oled? ',\n  "oled": true' : ''}\n}`};
     T.fwblock=`"firmware": {\n  "asset_pattern": "${id}-*.bin",\n  "hardware": ["rev2"],\n  "min_bootloader": "v6.0"\n}`;
-    T.cmp=dirJSON({schema_version:1, id:'touchspore', name:EX.title, description:EX.desc, author:{name:EX.author, url:'https://github.com/'+EX.owner}, repo:EX.gh, platform:'touch'});
+    T.cmp=dirJSON({schema_version:1, id:'touchspore', name:EX.title, description:EX.desc, author:{name:EX.author, url:'https://github.com/'+EX.owner}, repo:EX.gh, platform:'touch', tags:['generative','ambient']});
     document.querySelectorAll('[data-f]').forEach(e=>{ e.textContent=T[e.dataset.f]??''; });
     document.querySelectorAll('[data-cmp]').forEach(e=>{ e.hidden= F.gh===EX.gh; });   // TouchSpore's own entry needs no comparison
     const caps={
@@ -552,10 +552,12 @@ MIT. Built on [DaisySP](https://github.com/electro-smith/DaisySP).</pre>
     entryCheck(F);
   }
   /* the directory's schema (schema/project.schema.json in community-instruments) and its duplicate check */
+  const DIR_TAGS=['synth','fx','sampler','looper','drum','sequencer','granular','drone','ambient','generative','experimental','midi','utility'];
+  const FOLDER_RE=/^(?=.{1,200}$)[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
   function entryProblems(e, F){
     const p=[], s=v=>typeof v==='string';
     if(!e || typeof e!=='object' || Array.isArray(e)) return ['The entry is one JSON object, between { and }.'];
-    const extra=Object.keys(e).filter(k=>!['schema_version','id','name','description','author','repo','platform','firmware'].includes(k));
+    const extra=Object.keys(e).filter(k=>!['schema_version','id','name','description','author','repo','path','platform','tags','firmware'].includes(k));
     if(extra.length) p.push(`The directory doesn't know these fields: ${extra.join(', ')}.`);
     if(e.schema_version!==1) p.push('schema_version: 1, as a number.');
     if(!s(e.id) || e.id.length<3 || e.id.length>64 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(e.id)) p.push('id: 3 to 64 lowercase letters and digits, with single hyphens between them.');
@@ -572,7 +574,14 @@ MIT. Built on [DaisySP](https://github.com/electro-smith/DaisySP).</pre>
     }
     if(!s(e.repo) || !/^https:\/\/(github\.com|codeberg\.org)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(e.repo) || /\.git$/.test(e.repo)) p.push('repo: https://github.com/owner/name, with nothing after the name.');
     else if(!F.ex && e.repo!==F.gh) p.push(`repo: ${e.repo} is not the repository at the top of this page.`);
+    if(e.path!==undefined && !(s(e.path) && FOLDER_RE.test(e.path))) p.push('path: the firmware\'s folder, such as "touchtape", only for a repository with several firmwares. No "/" at either end, no spaces and no "..".');
     if(e.platform!=='touch') p.push('platform: "touch".');
+    if(e.tags!==undefined){
+      const bad=Array.isArray(e.tags)? e.tags.filter(t=>!DIR_TAGS.includes(t)) : [];
+      if(!Array.isArray(e.tags) || !e.tags.length || e.tags.length>4) p.push('tags: a list of 1 to 4 tags, or leave it out.');
+      else if(bad.length) p.push(`tags: ${bad.map(t=>JSON.stringify(t)).join(', ')} not in the directory's list: ${DIR_TAGS.join(', ')}.`);
+      else if(new Set(e.tags).size<e.tags.length) p.push('tags: each tag once.');
+    }
     const f=e.firmware, full=v=>s(v) && v.length>0;
     if(f!==undefined){
       if(!f || typeof f!=='object' || Array.isArray(f)) p.push('firmware: { … }, an object with asset_pattern, hardware or min_bootloader, or leave it out.');
