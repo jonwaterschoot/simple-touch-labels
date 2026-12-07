@@ -155,7 +155,6 @@ dialog.flash { width:min(100% - 32px,820px); max-height:calc(100vh - 32px); }
 dialog.flash ol { margin:6px 0; padding-left:1.4em; }
 dialog.flash li { margin:.3em 0; }
 .notice.warn { border-color:var(--warn); }
-.flashwarn { color:var(--warn); }
 /* community directory entry */
 dialog.dir { width:min(100% - 32px,640px); }
 /* web app: the steps to put it on GitHub Pages */
