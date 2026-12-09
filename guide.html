@@ -421,7 +421,7 @@ git push origin <span data-f="branch"></span></pre></li>
     <p><button type="button" id="gReset">Clear my ticks</button></p>
 
     <h2 id="memory">Background: where a firmware goes on the Daisy</h2>
-    <p>The <a href="memory.html" target="_blank">Daisy Seed memory map ↗</a> steps through what happens to a <code>.bin</code>: where the Web Programmer and the Daisy bootloader write it, how it boots, where delay lines, reverbs and recorded samples live, and what survives power-off. A 3D drawing of the board shows the chips filling and the signals from USB, the audio jacks, a pot and the MPR121.</p>
+    <p>The <a href="memory.html" target="_blank">Daisy Seed memory map ↗</a> explains why some firmwares need the Daisy bootloader, then steps through what happens to a <code>.bin</code>: where the Web Programmer and the Daisy bootloader write it, how it boots, where delay lines, reverbs and recorded samples live, and what survives power-off. A 3D drawing of the board shows the chips filling and the signals from USB, the audio jacks, a pot and the MPR121.</p>
     <ul>
       <li><b>Plain firmware</b> (<code>BOOT_NONE</code>): written to the chip's own 128 kB flash. Flashing it removes the Daisy bootloader.</li>
       <li><b>Daisy bootloader</b> (<code>BOOT_SRAM</code>, <code>BOOT_QSPI</code>): the firmware goes to the 8 MB QSPI flash at <code>0x90040000</code>. It runs from SRAM (up to 480 kB) or straight from QSPI.</li>

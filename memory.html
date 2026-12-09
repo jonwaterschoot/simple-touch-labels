@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Daisy Seed memory map</title>
-<meta name="claude:search" content="An interactive, step-by-step map of the Electrosmith Daisy Seed's memory chips: the STM32H750's internal flash and RAMs, the 8 MB QSPI flash and the 64 MB SDRAM. Pick a flashing method and step through what happens to a firmware .bin, from upload to boot, to audio buffers, recording, saving settings and power-off. Includes a buffer-size calculator and a glossary. A memory map and boot sequence explainer for embedded audio.">
+<meta name="claude:search" content="An interactive, step-by-step map of the Electrosmith Daisy Seed's memory chips: the STM32H750's internal flash and RAMs, the 8 MB QSPI flash and the 64 MB SDRAM. Starts with a plain explanation of bootloaders: ST's DFU mode built into the chip, the Daisy bootloader, and why firmwares bigger than 128 kB need it. Then pick a flashing method and step through what happens to a firmware .bin, from upload to boot, to audio buffers, recording, saving settings and power-off. Includes a buffer-size calculator and a glossary. A memory map and boot sequence explainer for embedded audio.">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -14,7 +14,7 @@
    PICTURE the three chips as stacked memory regions; bytes fly between them as you step
    COLOUR white, ink, cobalt = flash (keeps), coral = RAM (forgets), green = saved settings
    TYPE Space Grotesk + Inter
-   LAYOUT story panel left, chips right on laptop; stacked title, chips, story on phone */
+   LAYOUT intro with a Continue link, then a stage that fills one screen: steps, board, chips */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0c0f16);--ink:light-dark(#10131a,#e7eaf1);--mut:light-dark(#596173,#9aa3b5);--line:light-dark(#dde2ea,#262d3b);--pane:light-dark(#f2f5fb,#141a25);--flash:light-dark(#1240e0,#6b8cff);--flash2:light-dark(#c9d5ff,#26357a);--ram:light-dark(#d9480f,#ff8c5a);--ram2:light-dark(#ffd9c7,#6b2c12);--set:light-dark(#08876a,#3fd1a8);--boot:light-dark(#3e4a63,#8f9cb8)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -35,9 +35,6 @@ button,select,input{font:inherit;color:inherit}
 .top .back{margin:0 0 14px;font-size:14px}
 .top h1{font-size:clamp(32px,4.6vw,50px);max-width:20ch}
 .top .lead{margin:12px 0 0;max-width:68ch;color:#e3e9ff}
-.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:16px;font-size:14px;color:#fff}
-.legend span{display:inline-flex;align-items:center;gap:7px}
-.legend i{width:14px;height:14px;border-radius:3px;display:inline-block;border:1px solid #fff}
 @media(min-width:1100px){
  .top{padding:14px max(3vw,16px) 16px}
  .top .wrap{max-width:1600px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px 48px}
@@ -45,18 +42,63 @@ button,select,input{font:inherit;color:inherit}
  .top h1{font-size:30px;max-width:16em}
  .top .intro{max-width:80ch}
  .top .lead{margin:0;font-size:15px;line-height:1.45}
- .legend{margin-top:8px}
 }
 </style>
 <header class="band top" id="top"><div class="wrap">
 <div><p class="back"><a href="guide.html#memory">← Simple Touch guide</a></p>
 <h1>What happens to a firmware .bin on the Daisy Seed</h1></div>
-<div class="intro"><p class="lead">A Daisy has three memory chips. Some memory keeps its contents without power, some forgets everything. Pick a way of flashing, then step through upload, boot, playing, recording, saving and switching off.</p>
-<div class="legend"><span><i style="background:#c9d5ff"></i>Flash: keeps data without power</span><span><i style="background:#ffd9c7"></i>RAM: forgets at power-off</span><span><i style="background:#3fd1a8"></i>Saved settings</span></div></div>
+<div class="intro"><p class="lead">Some firmwares go onto a Daisy Seed with one button move. Others need the Daisy bootloader first. The difference is where the firmware is stored.</p></div>
 </div></header>
 
+<main>
 <style>
-.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+.boot2 .wrap{display:grid;gap:8px 56px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1000px){.boot2 .wrap{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}}
+.boot2 h2{font-size:clamp(22px,2.4vw,27px);margin:22px 0 8px}
+.boot2 .wrap>div>h2:first-child{margin-top:0}
+.boot2 p{margin:0 0 12px;max-width:64ch}
+.cmp{margin:4px 0 14px}
+.cmp thead th{color:var(--ink);font-size:15px}
+.cmp tbody th{width:8.5em}
+@media(max-width:600px){.cmp tbody th{width:auto;border:0;padding:0 0 2px;color:var(--ink);font-size:15px}.stack.cmp td::before{width:8.6em}}
+@media(min-width:1100px){.boot2{padding-inline:max(3vw,16px)}.boot2 .wrap{max-width:1600px}}
+.go-on{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:18px;padding-top:22px;border-top:1px solid var(--line)}
+.go-on p{margin:0;color:var(--mut)}
+.cta{display:inline-flex;align-items:center;min-height:48px;padding:10px 18px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:600;text-decoration:none}
+.cta:hover{text-decoration:underline}
+.cta:focus-visible{outline:3px solid var(--ram);outline-offset:2px}
+</style>
+<section class="band boot2"><div class="wrap">
+<div>
+<h2>What a bootloader is</h2>
+<p>A bootloader is a small program that runs first after power-on or reset. It decides what runs next, and it can take a new firmware over USB and write it to flash.</p>
+<p>Something always runs first, but it is not always a bootloader. After a reset the chip reads a start address in its internal flash and jumps there. With a plain firmware that address points into the firmware itself. The CPU runs it in place, and nothing loads it.</p>
+<h2>Why some firmwares need the Daisy bootloader</h2>
+<p>The STM32H750 chip on the Daisy Seed has 128 kB of internal flash. A bigger firmware is stored in the 8 MB QSPI flash chip next to it. The CPU can't start from QSPI by itself, because QSPI has to be set up first.</p>
+<p>The Daisy bootloader sits in internal flash, sets up QSPI and starts the firmware. It copies the firmware into RAM (up to 480 kB) or runs it straight from QSPI. <code>APP_TYPE</code> in the firmware's Makefile picks the way: <code>BOOT_NONE</code> (plain), <code>BOOT_SRAM</code> or <code>BOOT_QSPI</code>.</p>
+</div>
+<div>
+<h2>Two bootloaders, two button moves</h2>
+<div class="scroll"><table class="stack cmp">
+<thead><tr><th><span class="vh">Bootloader</span></th><th>ST's DFU mode</th><th>Daisy bootloader</th></tr></thead>
+<tbody>
+<tr><th scope="row">Where it is</th><td data-l="ST's DFU mode">In the chip's read-only memory</td><td data-l="Daisy bootloader">In internal flash, installed once</td></tr>
+<tr><th scope="row">Button move</th><td data-l="ST's DFU mode">Hold BOOT, tap RESET, let go of BOOT. The browser lists it as DFU in FS Mode.</td><td data-l="Daisy bootloader">Tap RESET, then press BOOT while the LED pulses slowly (about 2 seconds).</td></tr>
+<tr><th scope="row">Writes to</th><td data-l="ST's DFU mode">Internal flash (128 kB)</td><td data-l="Daisy bootloader">QSPI flash (up to ~7.75 MB)</td></tr>
+<tr><th scope="row">Used for</th><td data-l="ST's DFU mode">Plain firmwares, and installing the Daisy bootloader</td><td data-l="Daisy bootloader">Firmwares built for the Daisy bootloader</td></tr>
+</tbody></table></div>
+<p>ST's bootloader is part of the chip and can't be erased, so BOOT and RESET reach it whatever is installed. That is how the Daisy bootloader goes on, and how a Daisy goes back to a plain firmware. A plain firmware overwrites the Daisy bootloader but leaves QSPI alone. Install the bootloader again and the firmware in QSPI starts as before, with its saved settings.</p>
+</div>
+<div class="go-on"><a class="cta" href="#rundown">Continue to the memory map ↓</a><p>Pick a way of flashing, then step through upload, boot, playing, recording, saving and switching off.</p></div>
+</div></section>
+
+<style>
+.tabbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;margin-bottom:18px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-left:auto;font-size:13px;color:var(--mut)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
 .tabs button{min-height:44px;padding:8px 14px;border:1.5px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer;font-weight:600;font-size:15px}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tabs button:focus-visible,.ctl button:focus-visible{outline:3px solid var(--ram);outline-offset:2px}
@@ -169,11 +211,11 @@ button,select,input{font:inherit;color:inherit}
  .board figcaption{font-size:13px}
  #links,.seg.mover{z-index:2}
 }
-/* --hd is the header's height, set from the script, so header and stage share the first screen. */
+/* Laptop: the stage is exactly one screen high. Continue and the step links scroll it into place. */
 @media(min-width:1100px) and (min-height:560px){
  .play{height:100dvh;padding:10px max(3vw,16px) 12px}
  .play>.wrap{max-width:1600px;height:100%;display:flex;flex-direction:column}
- .tabs{margin-bottom:12px}
+ .tabbar{margin-bottom:12px}
  #stage{flex:1;min-height:0;display:grid;gap:12px 18px;grid-template-columns:clamp(290px,23vw,370px) minmax(0,1fr) clamp(350px,28vw,460px);grid-template-rows:minmax(0,1fr) auto auto auto;grid-template-areas:"story board chips" "story bin chips" "story sd chips" "story note chips"}
  .story{grid-area:story;display:flex;flex-direction:column;min-height:0}
  .steps{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 4px 8px 0}
@@ -186,13 +228,11 @@ button,select,input{font:inherit;color:inherit}
  #stage>.note{grid-area:note;margin:0}
  .chips{grid-area:chips;min-height:0;overflow-y:auto;overscroll-behavior:contain;grid-template-columns:minmax(0,1fr);gap:10px}
 }
-@media(min-width:1100px) and (min-height:780px){
- .play{height:max(600px,calc(100dvh - var(--hd,0px)))}
-}
 </style>
-<main>
-<section class="band play"><div class="wrap">
-<div class="tabs" role="group" aria-label="Flashing method" id="tabs"></div>
+<section class="band play" id="rundown" aria-labelledby="rundown-h"><div class="wrap">
+<h2 class="vh" id="rundown-h">Memory map, step by step</h2>
+<div class="tabbar"><div class="tabs" role="group" aria-label="Flashing method" id="tabs"></div>
+<div class="legend"><span><i style="background:var(--flash)"></i>Flash: keeps data without power</span><span><i style="background:var(--ram)"></i>RAM: forgets at power-off</span><span><i style="background:var(--set)"></i>Saved settings</span></div></div>
 <div id="stage">
  <figure class="board"><svg id="b3" viewBox="0 0 680 400" role="img" aria-label="Simplified 3D drawing of a Daisy Seed on a Simple Touch style board, with chips filling up and signals moving between USB, audio jacks, a pot, the MPR121 touch chip and the memory chips"></svg><figcaption id="now"></figcaption></figure>
  <div class="story">
@@ -294,7 +334,7 @@ const RAMROWS=['dtcm','axi','d2','bkp','sdram'];
 
 const binStep={t:'The .bin file',d:'A .bin is a plain copy of bytes with no addresses in it. It holds the vector table (where the CPU starts), the code (.text), constants such as wavetables (.rodata) and the starting values of variables (.data). The linker already decided where each part must go, and APP_TYPE in the Makefile picks that layout. The same code built three ways gives three different .bin files. Zeroed variables (.bss) and <code>DSY_SDRAM_BSS</code> buffers are not in the file. They only get an address, so a 100 kB .bin can still use 10 MB of SDRAM.',hi:['bin']};
 const install={t:'Install the Daisy bootloader once',d:'Through ST’s DFU (the web programmer’s bootloader option, or <code>make program-boot</code>) the Daisy bootloader goes into internal flash. It replaces any plain firmware there and keeps the first 256 kB of QSPI free.',fly:[['bin','iflash','Daisy bootloader','boot']],s:{iflash:[['Daisy bootloader','boot',85]],qres:[['left free','res',100]]},hi:['iflash','qres']};
-const grace={t:'Grace period',d:'At every power-on the bootloader waits about 2.5 seconds with a pulsing LED. Press BOOT to make it wait longer. During this time it accepts a firmware over USB (DFU), or picks up the first .bin it finds on an SD card or USB drive.',hi:['iflash']};
+const grace={t:'Grace period',d:'At every power-on the bootloader waits about 2 seconds with a pulsing LED. Press BOOT to make it wait longer. During this time it accepts a firmware over USB (DFU), or picks up the first .bin it finds on an SD card or USB drive.',hi:['iflash']};
 const reset={t:'Clean reset',d:'The bootloader leaves a note in backup SRAM, a tiny memory that survives a reset. Then it resets the chip, so the firmware starts with untouched hardware.',s:{bkp:[['boot note','boot',50]]},hi:['bkp']};
 
 function tail(ram,q){return [
@@ -482,7 +522,7 @@ function build(){
  $('steps').scrollTop=0;
  $('tabs').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.k===cur));
 }
-function go(i,anim){
+function go(i,anim,quiet){
  const sc=SC[cur],n=sc.steps.length;idx=Math.max(0,Math.min(i,n-1));const step=sc.steps[idx];
  [...$('steps').children].forEach((li,k)=>{li.className=k<idx?'done':k===idx?'cur':'';const b=li.firstElementChild;if(k===idx)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');if(k===idx&&step.fly)b.title='Plays the move again';else b.removeAttribute('title');});
  const li=$('steps').children[idx];
@@ -490,7 +530,7 @@ function go(i,anim){
  $('say').textContent=`Step ${idx+1} of ${n}: ${step.t}. ${li.lastElementChild.textContent}`;
  $('binsz').textContent=sc.bin;
  $('prev').disabled=idx===0;$('next').disabled=idx===n-1;
- history.replaceState(null,'',`#${cur}-${idx+1}`);
+ if(!quiet)history.replaceState(null,'',`#${cur}-${idx+1}`);
  paint(stateAt(idx),step);
  keep($('steps'),li,44);
  keep($('chips'),step.hi.map(r=>$('r-'+r)).find(el=>el&&$('chips').contains(el)));
@@ -513,11 +553,11 @@ $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 document.addEventListener('keydown',e=>{if(e.target.closest('input,select'))return;if(e.key==='ArrowRight'){stop();go(idx+1,true);}if(e.key==='ArrowLeft'){stop();go(idx-1,false);}});
 // #sram-4 opens a method at a step.
 function fromHash(){const m=/^#(\w+)-(\d+)$/.exec(location.hash);if(!m||!SC[m[1]])return false;stop();cur=m[1];build();go(m[2]-1,false);return true;}
-addEventListener('hashchange',fromHash);
-if(!fromHash()){build();go(0,false);}
+// A step link opens on the stage, past the intro.
+addEventListener('hashchange',()=>{if(fromHash())play.scrollIntoView({behavior:reduce?'auto':'smooth'});});
+if(fromHash())play.scrollIntoView({behavior:'auto'});else{build();go(0,false,true);}
 new ResizeObserver(relink).observe($('stage'));$('chips').addEventListener('scroll',relink,{passive:true});
 if(document.fonts)document.fonts.ready.then(relink);
-const hd=$('top');new ResizeObserver(()=>document.documentElement.style.setProperty('--hd',hd.offsetHeight+'px')).observe(hd);
 
 const MB=1048576,SD=64*MB,QF=8*MB-256*1024-300*1024;
 function fmt(b){return b>=MB?(b/MB).toFixed(b>=10*MB?0:1)+' MB':Math.round(b/1024)+' kB';}
