@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daisy Seed memory map</title>
+<meta name="claude:search" content="An interactive, step-by-step map of the Electrosmith Daisy Seed's memory chips: the STM32H750's internal flash and RAMs, the 8 MB QSPI flash and the 64 MB SDRAM. Pick a flashing method and step through what happens to a firmware .bin, from upload to boot, to audio buffers, recording, saving settings and power-off. Includes a buffer-size calculator and a glossary. A memory map and boot sequence explainer for embedded audio.">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday technical explainer for makers, calm and exact
+   IDEA an engineering datasheet memory map that comes alive step by step
+   PICTURE the three chips as stacked memory regions; bytes fly between them as you step
+   COLOUR white, ink, cobalt = flash (keeps), coral = RAM (forgets), green = saved settings
+   TYPE Space Grotesk + Inter
+   LAYOUT story panel left, chips right on laptop; stacked title, chips, story on phone */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c0f16);--ink:light-dark(#10131a,#e7eaf1);--mut:light-dark(#596173,#9aa3b5);--line:light-dark(#dde2ea,#262d3b);--pane:light-dark(#f2f5fb,#141a25);--flash:light-dark(#1240e0,#6b8cff);--flash2:light-dark(#c9d5ff,#26357a);--ram:light-dark(#d9480f,#ff8c5a);--ram2:light-dark(#ffd9c7,#6b2c12);--set:light-dark(#08876a,#3fd1a8);--boot:light-dark(#3e4a63,#8f9cb8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.08;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+code{font:.9em/1.4 ui-monospace,Menlo,Consolas,monospace;background:var(--pane);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+button,select,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--flash);color:#fff;padding-block:clamp(22px,3vw,40px)}
+.top h1{font-size:clamp(32px,4.6vw,50px);max-width:20ch}
+.top p{margin:12px 0 0;max-width:68ch;color:#e3e9ff}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:16px;font-size:14px;color:#fff}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:14px;height:14px;border-radius:3px;display:inline-block;border:1px solid #fff}
+</style>
+<header class="band top"><div class="wrap">
+<p style="margin:0 0 14px;font-size:14px"><a href="guide.html#memory" style="color:#fff">← Simple Touch guide</a></p>
+<h1>What happens to a firmware .bin on the Daisy Seed</h1>
+<p>A Daisy has three memory chips. Some memory keeps its contents without power, some forgets everything. Pick a way of flashing, then step through upload, boot, playing, recording, saving and switching off.</p>
+<div class="legend"><span><i style="background:#c9d5ff"></i>Flash: keeps data without power</span><span><i style="background:#ffd9c7"></i>RAM: forgets at power-off</span><span><i style="background:#3fd1a8"></i>Saved settings</span></div>
+</div></header>
+
+<style>
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.tabs button{min-height:44px;padding:8px 14px;border:1.5px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer;font-weight:600;font-size:15px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button:focus-visible,.ctl button:focus-visible,.steps button:focus-visible{outline:3px solid var(--ram);outline-offset:2px}
+#stage{position:relative;display:grid;gap:20px;grid-template-columns:minmax(0,1fr);grid-template-areas:"board" "story" "chips"}
+@media(min-width:900px){#stage{grid-template-columns:330px minmax(0,1fr);grid-template-areas:"story board" "story chips";align-items:start}.story{position:sticky;top:12px}}
+.story{grid-area:story;display:flex;flex-direction:column;gap:14px}
+.chips{grid-area:chips}
+.board{grid-area:board;margin:0;border:1.5px solid var(--line);border-radius:12px;padding:8px 8px 10px;background:light-dark(#f7f9fc,#10151e)}
+.board svg{display:block;width:100%;height:auto;transition:opacity .5s}
+.board svg.off{opacity:.4}
+.board figcaption{font-size:14px;padding:4px 8px 0;min-height:1.6em}
+.board figcaption b{color:var(--ram)}
+.board text{font:600 12.5px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:light-dark(#f7f9fc,#10151e);stroke-width:4px;stroke-linejoin:round}
+.bx polygon{stroke:rgb(0 0 0/.3);stroke-width:.6;stroke-linejoin:round}
+.carrier .t{fill:light-dark(#cfd6e2,#283041)}.carrier .l{fill:light-dark(#aab3c3,#1d2330)}.carrier .r{fill:light-dark(#959fb1,#171c27)}
+.module .t{fill:#1e232d}.module .l{fill:#14181f}.module .r{fill:#0f1218}
+.ic .t{fill:#353b48}.ic .l{fill:#22262f}.ic .r{fill:#1a1d24}
+.metal .t{fill:#d3d8e0}.metal .l{fill:#a4abb7}.metal .r{fill:#8a919e}
+.copper .t{fill:#d29a4a}.copper .l{fill:#a5722f}.copper .r{fill:#8d6026}
+.jack .t{fill:#2b2f38}.jack .l{fill:#1d2027}.jack .r{fill:#15171c}
+.bx.glow .t{stroke:var(--ram);stroke-width:2.5}
+.pin{fill:#c9a24f}
+.trk{fill:#0f1218}.trk.noise{fill:#596173}
+.fill-fl{fill:#6b8cff}.fill-fl.bt{fill:#b4bfd9}.fill-ram{fill:#ff8c5a}.fill-q{fill:#6b8cff}.fill-sd{fill:#ff8c5a}
+.cs{fill:#3a404c}.ct{fill:#59606e}
+.ind line{stroke:#fff;stroke-width:2.2;stroke-linecap:round}
+.knob.on .ind{animation:twist 2.6s ease-in-out infinite alternate}
+@keyframes twist{from{transform:rotate(-140deg)}to{transform:rotate(140deg)}}
+.w{fill:none;stroke-width:1.5;opacity:.18;stroke-dasharray:5 6;stroke-linecap:round}
+.w.on{opacity:1;stroke-width:3;animation:flow .55s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-22}}
+.w.usb{stroke:var(--flash)}.w.fl{stroke:var(--flash)}.w.ram{stroke:var(--ram)}.w.set{stroke:var(--set)}
+.cable{fill:none;stroke:#8a93a6;stroke-width:7;stroke-linecap:round;opacity:.3;transition:opacity .4s}
+.cable.on{opacity:1}
+.pulse{fill:none;stroke:var(--set);stroke-width:2;opacity:0;transform-box:fill-box;transform-origin:center}
+.touch .pulse{animation:ping 1.5s ease-out infinite}
+.touch .pulse:nth-of-type(2n){animation-delay:.5s}
+@keyframes ping{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(1.7)}}
+.led{fill:#5a2a22}.led.on{fill:#ff5a3c;animation:blink 1.25s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
+.bin{border:2px solid var(--ink);border-radius:10px;padding:12px 14px;background:var(--bg);transition:box-shadow .3s}
+.bin.hi,.row.hi{box-shadow:0 0 0 3px var(--ram)}
+.bin h3{font-size:18px;display:flex;justify-content:space-between;gap:8px}
+.bin h3 span{font:500 14px Inter,sans-serif;color:var(--mut);white-space:nowrap}
+.bin ol{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:4px;font-size:14px}
+.bin li{display:flex;gap:8px;align-items:center}
+.bin li i{flex:none;width:10px;height:18px;border-radius:2px;background:var(--flash)}
+.bin li i.d{background:var(--flash2);border:1px solid var(--flash)}
+.bin .not{margin:10px 0 0;font-size:13px;color:var(--mut)}
+.cap{background:var(--pane);border-radius:10px;padding:16px;flex:1}
+.cap .n{font-size:14px;color:var(--mut);margin:0}
+.cap h2{font-size:24px;margin:4px 0 8px}
+.cap p.d{margin:0;font-size:16px}
+.ctl{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.ctl button{min-height:44px;min-width:44px;padding:8px 14px;border-radius:8px;border:1.5px solid var(--ink);background:var(--bg);cursor:pointer;font-weight:600}
+.ctl button.go{background:var(--ink);color:var(--bg)}
+.ctl button:disabled{opacity:.35;cursor:default}
+.chips{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:700px){.chips{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}.chip.mcu{grid-row:span 2}}
+.chip{border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)}
+.chip h3{font-size:18px}
+.chip .sub{margin:2px 0 10px;font-size:13px;color:var(--mut)}
+.row{border-radius:8px;padding:7px 9px 9px;margin-top:6px;transition:box-shadow .3s,opacity .4s;border-left:5px solid var(--flash);background:var(--pane)}
+.row.ram{border-left-color:var(--ram)}
+.row .h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;font-size:14px}
+.row .h b{font-weight:600}
+.row .h span{color:var(--mut);white-space:nowrap;font-size:13px}
+.bar{display:flex;height:26px;margin-top:5px;border-radius:5px;overflow:hidden;background:var(--bg);border:1px solid var(--line)}
+.seg{height:100%;font-size:12.5px;line-height:24px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:width .6s;position:relative;border-right:1px solid var(--bg)}
+.seg.code{background:var(--flash);color:#fff}
+.seg.boot{background:var(--boot);color:light-dark(#fff,#0c0f16)}
+.seg.rom{background:light-dark(#9aa3b5,#4a5366);color:light-dark(#fff,#e7eaf1)}
+.seg.data{background:var(--ram2);color:var(--ink)}
+.seg.buf{background:var(--ram);color:light-dark(#fff,#0c0f16)}
+.seg.rec{background:repeating-linear-gradient(90deg,var(--ram) 0 3px,light-dark(#f08a5d,#c2643a) 3px 5px);color:light-dark(#fff,#0c0f16)}
+.seg.rec0{background:transparent;color:var(--ram);box-shadow:inset 0 0 0 1.5px var(--ram)}
+.seg.rnd{background:repeating-linear-gradient(45deg,transparent 0 4px,light-dark(#d4d9e2,#2c3444) 4px 6px);color:var(--mut)}
+.seg.set{background:var(--set);color:light-dark(#fff,#04130e)}
+.seg.res{background:transparent;color:var(--mut);box-shadow:inset 0 0 0 1.5px var(--line)}
+.seg.L::after{content:"";position:absolute;top:0;bottom:0;width:3px;background:light-dark(#10131a,#fff);animation:head 2.4s linear infinite}
+@keyframes head{from{left:0}to{left:100%}}
+.empty{font-size:12.5px;line-height:24px;color:var(--mut);padding:0 8px}
+.fly{position:absolute;z-index:5;translate:-50% -50%;padding:5px 10px;border-radius:6px;font-size:13px;font-weight:600;white-space:nowrap;pointer-events:none;transition:transform .7s cubic-bezier(.5,0,.3,1),opacity .7s;box-shadow:0 6px 18px rgb(0 0 0/.25)}
+.steps{display:flex;gap:6px;overflow-x:auto;padding:16px 0 4px}
+.steps button{flex:none;min-height:44px;padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px}
+.steps button[aria-current=true]{border-color:var(--ram);background:var(--ram);color:light-dark(#fff,#0c0f16)}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+</style>
+<main>
+<section class="band"><div class="wrap">
+<div class="tabs" role="group" aria-label="Flashing method" id="tabs"></div>
+<div id="stage">
+ <figure class="board"><svg id="b3" viewBox="0 0 680 400" role="img" aria-label="Simplified 3D drawing of a Daisy Seed on a Simple Touch style board, with chips filling up and signals moving between USB, audio jacks, a pot, the MPR121 touch chip and the memory chips"></svg><figcaption id="now"></figcaption></figure>
+ <div class="story">
+  <div class="bin" id="bin">
+   <h3>firmware.bin <span id="binsz"></span></h3>
+   <ol>
+    <li><i></i>Vector table: where to start</li>
+    <li><i></i>Code (.text)</li>
+    <li><i></i>Constants (.rodata): wavetables, lookup tables</li>
+    <li><i class="d"></i>Starting values of variables (.data)</li>
+   </ol>
+   <p class="not">Not in the file: zeroed variables (.bss) and <code>DSY_SDRAM_BSS</code> buffers. They only get an address.</p>
+  </div>
+  <div class="cap" aria-live="polite">
+   <p class="n" id="num"></p>
+   <h2 id="ttl"></h2>
+   <p class="d" id="desc"></p>
+   <div class="ctl">
+    <button id="prev" aria-label="Previous step">←</button>
+    <button id="play" class="go">Play</button>
+    <button id="next" aria-label="Next step">→</button>
+   </div>
+  </div>
+ </div>
+ <div class="chips" id="chips"></div>
+</div>
+<nav class="steps" id="steps" aria-label="Steps"></nav>
+<p class="note">Bars are not to scale. Firmware sizes in the steps are examples. Addresses are the STM32H750 / Daisy Seed defaults.</p>
+</div></section>
+
+<style>
+.two{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+h2.s{font-size:clamp(26px,3vw,34px);margin-bottom:10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--mut)}
+td.k{color:var(--flash);font-weight:600}td.f{color:var(--ram);font-weight:600}
+.calc{background:var(--pane);border-radius:12px;padding:18px}
+.calc label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+.calc input[type=range]{width:100%;accent-color:var(--ram);height:44px}
+.calc select{min-height:44px;font-size:16px;padding:6px 10px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);width:100%}
+.g3{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(8em,1fr))}
+.big{font:700 clamp(34px,5vw,48px)/1 "Space Grotesk",sans-serif;margin:16px 0 4px}
+.meter{margin-top:10px;font-size:14px}
+.meter .t{height:14px;border-radius:7px;background:var(--bg);border:1px solid var(--line);overflow:hidden;margin-top:4px}
+.meter .t i{display:block;height:100%;transition:width .3s}
+dl{margin:0;display:grid;gap:12px}
+dt{font-weight:600}dd{margin:2px 0 0;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0;display:flex;gap:10px}.stack td::before{content:attr(data-l);flex:none;width:7em;color:var(--mut);font-weight:400}}
+</style>
+<section class="band" style="border-top:1px solid var(--line)"><div class="wrap two">
+<div>
+<h2 class="s">Each chip has its own job</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Memory</th><th>Size</th><th>Without power</th><th>Typical use</th></tr></thead>
+<tbody>
+<tr><td data-l="Memory">Internal flash</td><td data-l="Size">128 kB</td><td data-l="Without power" class="k">keeps</td><td data-l="Typical use">a plain firmware, or the Daisy bootloader</td></tr>
+<tr><td data-l="Memory">QSPI flash</td><td data-l="Size">8 MB</td><td data-l="Without power" class="k">keeps</td><td data-l="Typical use">bootloader firmwares, saved settings, samples, wavetables</td></tr>
+<tr><td data-l="Memory">DTCM / AXI SRAM</td><td data-l="Size">128 + 512 kB</td><td data-l="Without power" class="f">forgets</td><td data-l="Typical use">variables, stack, or code copied in by the bootloader</td></tr>
+<tr><td data-l="Memory">D2 SRAM</td><td data-l="Size">288 kB</td><td data-l="Without power" class="f">forgets</td><td data-l="Typical use">audio blocks moved by DMA</td></tr>
+<tr><td data-l="Memory">SDRAM</td><td data-l="Size">64 MB</td><td data-l="Without power" class="f">forgets</td><td data-l="Typical use">delay lines, reverbs, loopers, recorded samples</td></tr>
+</tbody></table></div>
+<p class="note">Writing to flash is slow and wears it out a little each time. RAM is fast and wears nothing, but forgets everything when the power goes off.</p>
+</div>
+
+<div class="calc">
+<h2 class="s">How big is a buffer?</h2>
+<div class="g3">
+<div><label for="cr">Sample rate</label><select id="cr"><option value="48000">48 kHz</option><option value="96000">96 kHz</option><option value="32000">32 kHz</option></select></div>
+<div><label for="cc">Channels</label><select id="cc"><option value="1">Mono</option><option value="2">Stereo</option></select></div>
+<div><label for="cf">Format</label><select id="cf"><option value="4">32-bit float</option><option value="2">16-bit int</option></select></div>
+</div>
+<label for="cs">Length: <span id="csv"></span></label>
+<input type="range" id="cs" min="1" max="600" value="10">
+<p class="big" id="cmb"></p>
+<p class="note" id="cmax" style="margin:0"></p>
+<div class="meter"><span id="m1t"></span><div class="t"><i id="m1" style="background:var(--ram)"></i></div></div>
+<div class="meter"><span id="m2t"></span><div class="t"><i id="m2" style="background:var(--flash)"></i></div></div>
+</div>
+</div></section>
+
+<section class="band" style="background:var(--pane)"><div class="wrap two">
+<div>
+<h2 class="s">Words you'll hear</h2>
+<p style="margin:0;max-width:60ch">“My delay uses SDRAM” means the delay's buffer was given a fixed SDRAM address when the firmware was compiled. While you play, nothing is allocated. A write head just circles through that buffer. A looper or sampler works the same way, so its maximum length is fixed when the firmware is built.</p>
+</div>
+<dl>
+<div><dt>Linker script and APP_TYPE</dt><dd>The linker script decides which memory each part of the program goes to. <code>APP_TYPE</code> in the Makefile (BOOT_NONE, BOOT_SRAM, BOOT_QSPI) picks the script.</dd></div>
+<div><dt>DFU</dt><dd>Device Firmware Update over USB. ST's version is built into the chip. The Daisy bootloader has its own.</dd></div>
+<div><dt>DSY_SDRAM_BSS</dt><dd>A libDaisy tag that places a variable or buffer in SDRAM instead of the small internal RAM.</dd></div>
+<div><dt>DMA</dt><dd>Hardware that copies audio between the codec and RAM without the CPU's help.</dd></div>
+<div><dt>Memory-mapped QSPI</dt><dd>QSPI set up so the CPU can read it like normal memory, or even run code from it.</dd></div>
+<div><dt>PersistentStorage</dt><dd>A libDaisy helper that saves a settings struct to QSPI and loads it back at boot.</dd></div>
+</dl>
+</div></section>
+<section class="band"><div class="wrap"><p class="note" style="margin:0">Based on the libDaisy “Getting started: Daisy bootloader” guide and the Electrosmith DaisyBootloader README.</p></div></section>
+</main>
+
+<script>
+{
+const ROWS={rom:['System bootloader (ROM)','built in','0x1FF00000',0],iflash:['Internal flash','128 kB','0x08000000',0],dtcm:['DTCM RAM','128 kB','0x20000000',1],axi:['AXI SRAM','512 kB','0x24000000',1],d2:['D2 SRAM','288 kB','0x30000000',1],bkp:['Backup SRAM · survives a reset','4 kB','0x38800000',1],qres:['Start of QSPI','256 kB','0x90000000',0],qprog:['Program slot','up to ~7.75 MB','0x90040000',0],qfree:['After the program','the rest','',0],sdram:['SDRAM','64 MB','0xC0000000',1]};
+const CHIPS=[['mcu','STM32H750 microcontroller','The brain: CPU plus its own memories',['rom','iflash','dtcm','axi','d2','bkp']],['qspi','QSPI flash','IS25LP064 · 8 MB · keeps data',['qres','qprog','qfree']],['sdram','SDRAM','64 MB · big and fast · forgets at power-off',['sdram']]];
+const RAMROWS=['dtcm','axi','d2','bkp','sdram'];
+
+const binStep={t:'The .bin file',d:'A .bin is a plain copy of bytes with no addresses in it. The linker already decided where each part must go, and APP_TYPE in the Makefile picks that layout. The same code built three ways gives three different .bin files. Buffers only get an address and take no space in the file. A 100 kB .bin can still use 10 MB of SDRAM.',hi:['bin']};
+const install={t:'Install the Daisy bootloader once',d:'Through ST’s DFU (the web programmer’s bootloader option, or <code>make program-boot</code>) the Daisy bootloader goes into internal flash. It replaces any plain firmware there and keeps the first 256 kB of QSPI free.',fly:[['bin','iflash','Daisy bootloader','boot']],s:{iflash:[['Daisy bootloader','boot',85]],qres:[['left free','res',100]]},hi:['iflash','qres']};
+const grace={t:'Grace period',d:'At every power-on the bootloader waits about 2.5 seconds with a pulsing LED. Press BOOT to make it wait longer. During this time it accepts a firmware over USB (DFU), or picks up the first .bin it finds on an SD card or USB drive.',hi:['iflash']};
+const reset={t:'Clean reset',d:'The bootloader leaves a note in backup SRAM, a tiny memory that survives a reset. Then it resets the chip, so the firmware starts with untouched hardware.',s:{bkp:[['boot note','boot',50]]},hi:['bkp']};
+
+function tail(ram,q){return [
+{t:'hw.Init() wakes up the board',d:'main() starts. The firmware switches on the SDRAM, puts QSPI flash in memory-mapped mode so it can be read like normal memory, and sets up the audio codec and the MPR121 touch chip. Fresh SDRAM holds random leftovers from power-up.',s:{sdram:[['random leftovers','rnd',100]]},hi:['sdram']},
+{t:'Big buffers already have an address',d:'A line like <code>DelayLine&lt;float, 48000*4&gt; DSY_SDRAM_BSS delay;</code> reserves 768 kB of SDRAM when the firmware is compiled, not while you play. A reverb (ReverbSc, about 400 kB) and a sample buffer get fixed spots the same way. The firmware clears them once at start.',s:{sdram:[['delay 4 s · 768 kB','buf',22],['reverb ~400 kB','buf',14],['sample buffer · empty','rec0',40],['unused','rnd',24]]},hi:['sdram']},
+{t:'Audio is running',d:'About every millisecond, DMA swaps a small block of samples between the codec and D2 SRAM and calls the audio callback. The delay writes each new sample at its write head and reads an older one further back. At the end of the buffer the head wraps around to the start. Nothing is allocated or freed while it plays.',s:{d2:[['audio blocks (DMA)','buf',14]],sdram:[['delay 4 s · 768 kB','buf',22,'L'],['reverb ~400 kB','buf',14],['sample buffer · empty','rec0',40],['unused','rnd',24]]},hi:['d2','sdram']},
+{t:'Recording a sample',d:'Recording works the same way: a write position moves through the fixed sample buffer, so the maximum length was set when the firmware was compiled. All 64 MB of SDRAM holds about 5.8 minutes of mono 32-bit audio at 48 kHz.',s:{sdram:[['delay 4 s · 768 kB','buf',22,'L'],['reverb ~400 kB','buf',14],['recorded 12 s','rec',24,'L'],['empty','rec0',16],['unused','rnd',24]]},hi:['sdram']},
+{t:'Saving settings',d:'To remember settings, the firmware copies a small struct from RAM into QSPI flash. Flash must be erased before it is written, a whole 4 kB sector or 64 kB block at a time. That takes tens to hundreds of milliseconds, and each sector lasts about 100,000 erases. So firmwares save after a change has settled, not constantly. The firmware’s author picks the address.'+(q?' Here the code also lives in QSPI, and the chip can’t deliver instructions while it erases, so the saving code has to run from RAM.':''),fly:[[ram,'qfree','settings','set']],s:{qfree:[['settings','set',10]]},hi:['qfree']},
+{t:'Power off',d:'RAM forgets everything: variables, the delay tail, the recorded sample. Flash keeps the program and the saved settings. A sample only survives if the firmware copies it to QSPI (or an SD card) first. At the next power-on the firmware reads its settings back from QSPI.',off:true,hi:[]}
+];}
+
+const SC={
+none:{name:'Plain firmware',bin:'96 kB',base:{},steps:[binStep,
+{t:'Enter ST’s DFU mode',d:'Hold BOOT and tap RESET. The chip starts the system bootloader that ST built into read-only memory. It can’t be erased, so a Daisy can always be recovered this way. The Electrosmith web programmer and <code>make program-dfu</code> talk to it over USB.',hi:['rom']},
+{t:'Written to internal flash',d:'The .bin goes to 0x08000000, the chip’s own 128 kB flash, so 128 kB is the size limit for this method. Whatever was there is overwritten, including a Daisy bootloader. QSPI flash is not touched, so data stored there stays.',fly:[['bin','iflash','firmware','code']],s:{iflash:[['firmware · 96 kB','code',75]]},hi:['iflash']},
+{t:'Power on',d:'After a reset the CPU reads the first two values at 0x08000000: where the stack starts and where the startup code is. Then it jumps there.',hi:['iflash']},
+{t:'Startup code',d:'Before main(), startup code copies the starting values of variables (.data) from flash into RAM, fills the other variables (.bss) with zeros, and sets up clocks and caches. By default variables go in AXI SRAM and the stack in DTCM.',fly:[['iflash','axi','.data','data']],s:{axi:[['variables','data',22]],dtcm:[['stack','data',12]]},hi:['axi','dtcm']}
+].concat(tail('axi'))},
+sram:{name:'Bootloader → SRAM',bin:'300 kB',base:{},steps:[binStep,install,grace,
+{t:'Written to QSPI flash',d:'Your firmware is stored at 0x90040000 in the external QSPI chip, erased and written in 64 kB blocks. Internal flash still holds the bootloader.',fly:[['bin','qprog','firmware','code']],s:{qprog:[['firmware · 300 kB','code',30]]},hi:['qprog']},
+reset,
+{t:'Copied into SRAM',d:'The bootloader reads the note, copies the program from QSPI into AXI SRAM and jumps into it. Up to 480 kB fits, because the bootloader keeps the last 32 kB. Code in SRAM runs as fast as from internal flash.',fly:[['qprog','axi','code','code']],s:{axi:[['firmware code','code',62]]},hi:['qprog','axi']},
+{t:'Startup code',d:'SRAM now holds code, so variables and the stack go into DTCM, which is only 128 kB. Anything large has to go to SDRAM.',fly:[['axi','dtcm','.data','data']],s:{dtcm:[['variables + stack','data',55]]},hi:['dtcm']}
+].concat(tail('dtcm'))},
+qspi:{name:'Bootloader → run from QSPI',bin:'1.2 MB',base:{},steps:[binStep,install,grace,
+{t:'Written to QSPI flash',d:'Your firmware is stored at 0x90040000. With BOOT_QSPI it can be far larger than the 480 kB SRAM limit.',fly:[['bin','qprog','firmware','code']],s:{qprog:[['firmware · 1.2 MB','code',45]]},hi:['qprog']},
+reset,
+{t:'Runs straight from QSPI',d:'No copy this time. QSPI is put in memory-mapped mode and the CPU fetches instructions from the external chip through its cache. Programs can be up to about 7.75 MB, but code that isn’t in the cache runs slower.',hi:['qprog']},
+{t:'Startup code',d:'Starting values are copied out of QSPI into AXI SRAM, which is free because no code was copied there.',fly:[['qprog','axi','.data','data']],s:{axi:[['variables','data',25]],dtcm:[['stack','data',12]]},hi:['axi']}
+].concat(tail('axi',true))},
+back:{name:'The firmware that came back',bin:'',base:{iflash:[['Daisy bootloader','boot',85]],qres:[['left free','res',100]],qprog:[['firmware A','code',30]],qfree:[['A’s settings','set',10]]},steps:[
+{t:'Starting point',d:'Firmware A was built for the Daisy bootloader. Its program sits in QSPI at 0x90040000, and it has saved settings further along in QSPI.',hi:['qprog','qfree']},
+{t:'Flash a plain firmware',d:'You try firmware B with the web programmer. B is a plain BOOT_NONE build, so it goes into internal flash and overwrites the Daisy bootloader. Nothing erases QSPI.',fly:[['bin','iflash','firmware B','code']],s:{iflash:[['firmware B','code',70]]},hi:['iflash','qprog']},
+{t:'Play firmware B',d:'B runs from internal flash and never looks at the QSPI program slot. Firmware A and its settings are still there, just unused.',hi:['iflash']},
+{t:'Reinstall the bootloader',d:'You flash the Daisy bootloader again. It goes into internal flash and replaces B. QSPI is still untouched.',fly:[['bin','iflash','Daisy bootloader','boot']],s:{iflash:[['Daisy bootloader','boot',85]]},hi:['iflash']},
+{t:'It finds a program',d:'At boot the bootloader checks 0x90040000, finds a valid program and starts it, just like before.',fly:[['qprog','axi','firmware A','code']],s:{axi:[['firmware A code','code',62]]},hi:['qprog','axi']},
+{t:'Settings come back too',d:'Firmware A loads its settings from QSPI, so it comes back exactly as you left it. Only a firmware that erased or wrote over those QSPI areas would have removed it.',fly:[['qfree','dtcm','settings','set']],s:{dtcm:[['A’s settings','set',20]]},hi:['qfree','dtcm']}
+]}};
+
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let cur='none',idx=0,timer=null;
+
+$('tabs').innerHTML=Object.entries(SC).map(([k,v])=>`<button data-k="${k}" aria-pressed="${k===cur}">${v.name}</button>`).join('');
+$('chips').innerHTML=CHIPS.map(([id,n,sub,rows])=>`<div class="chip ${id}"><h3>${n}</h3><p class="sub">${sub}</p>${rows.map(r=>{const m=ROWS[r];return `<div class="row${m[3]?' ram':''}" id="r-${r}"><div class="h"><b>${m[0]}</b><span>${m[1]}${m[2]?' · '+m[2]:''}</span></div><div class="bar"></div></div>`}).join('')}</div>`).join('');
+
+function stateAt(i){
+ const sc=SC[cur];const st=Object.assign({rom:[['ST DFU bootloader','rom',100]]},sc.base);
+ for(let j=0;j<=i;j++){const s=sc.steps[j];if(s.off)RAMROWS.forEach(r=>st[r]=[]);Object.assign(st,s.s||{});}
+ return st;
+}
+function paint(st,step){
+ Object.keys(ROWS).forEach(r=>{const el=$('r-'+r);const segs=st[r]||[];
+  el.querySelector('.bar').innerHTML=segs.length?segs.map(s=>`<div class="seg ${s[1]}${s[3]?' L':''}" style="width:${s[2]}%" title="${s[0]}">${s[0]}</div>`).join(''):'<div class="empty">empty</div>';
+  el.classList.toggle('hi',step.hi.includes(r));
+ });
+ $('bin').classList.toggle('hi',step.hi.includes('bin'));
+ board(st,step);
+}
+
+/* ---- 3D board ---- */
+const K=0.866,P=(x,y,z)=>[200+(x-y)*K,40+(x+y)*.5-z];
+const pts=a=>a.map(p=>P(...p).map(v=>v.toFixed(1)).join(',')).join(' ');
+function box(x0,y0,x1,y1,z0,z1,c,id){return `<g class="bx ${c}"${id?` id="${id}"`:''}><polygon class="l" points="${pts([[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0]])}"/><polygon class="r" points="${pts([[x1,y0,z1],[x1,y1,z1],[x1,y1,z0],[x1,y0,z0]])}"/><polygon class="t" points="${pts([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]])}"/></g>`;}
+function cyl(cx,cy,z0,z1,r){const [ax,ay]=P(cx,cy,z1),[bx,by]=P(cx,cy,z0),rx=r*1.2247,ry=r*.7071;return `<path class="cs" d="M${bx-rx},${by} A${rx},${ry} 0 0 0 ${bx+rx},${by} L${ax+rx},${ay} L${ax-rx},${ay} Z"/><ellipse class="ct" cx="${ax}" cy="${ay}" rx="${rx}" ry="${ry}"/>`;}
+function arc(a,b,h){const [x1,y1]=P(...a),[x2,y2]=P(...b);return `M${x1.toFixed(1)},${y1.toFixed(1)} Q${((x1+x2)/2).toFixed(1)},${((y1+y2)/2-h).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;}
+const BARS={fl:[226,58,279,75,22.3],ram:[226,84,279,101,22.3],q:[303,60,327,77,19.3],sd:[154,60,201,94,21.3]};
+const barPts=(k,f)=>{const [x0,y0,x1,y1,z]=BARS[k],x=x0+(x1-x0)*Math.max(0,Math.min(1,f));return pts([[x0,y0,z],[x,y0,z],[x,y1,z],[x0,y1,z]]);};
+const WIRES=[['usbi',[391,80,20],[280,80,22],30,'usb',['usb']],['qb',[272,62,22],[310,68,19],28,'fl',['q']],['sdb',[224,80,22],[198,78,21],28,'ram',['sd']],['ain',[433,147,24],[314,101,18],35,'ram',['audio','in']],['i2s',[306,100,18],[282,95,22],22,'ram',['audio','in']],['aout',[312,106,18],[433,182,24],45,'ram',['audio']],['adc',[60,60,24],[224,62,22],45,'set',['pot']],['pad',[140,172,7],[88,158,11],16,'set',['touch']],['i2c',[75,146,11],[232,108,22],45,'set',['touch']]];
+{
+ let h=box(0,0,470,210,0,6,'carrier');
+ h+=`<g class="knob" id="knob">${cyl(60,60,6,24,16)}<g transform="translate(${P(60,60,24).join(',')}) scale(1.2247,.7071)"><g class="ind"><line x1="0" y1="0" x2="0" y2="-13"/></g></g></g>`;
+ h+=box(60,140,90,168,6,11,'ic','g-mpr');
+ h+=box(120,40,390,120,6,13,'module');
+ for(let x=126;x<386;x+=10)h+=`<circle class="pin" cx="${P(x,44,13)[0]}" cy="${P(x,44,13)[1]}" r="1.6"/><circle class="pin" cx="${P(x,116,13)[0]}" cy="${P(x,116,13)[1]}" r="1.6"/>`;
+ h+=box(150,52,205,102,13,21,'ic','g-sd')+box(220,50,285,110,13,22,'ic','g-mcu')+box(300,55,330,82,13,19,'ic','g-q')+box(300,92,328,112,13,18,'ic','g-codec')+box(382,68,400,92,13,22,'metal');
+ const L=P(360,106,13.5);h+=`<ellipse class="led" id="led" cx="${L[0]}" cy="${L[1]}" rx="4" ry="2.5"/>`;
+ Object.keys(BARS).forEach(k=>{h+=`<polygon class="trk" id="t-${k}" points="${barPts(k,1)}"/><polygon class="fill-${k}" id="f-${k}" points="${barPts(k,0)}"/>`;});
+ h+='<g id="pads">';[130,175,220,265].forEach(x=>{h+=box(x,160,x+30,185,6,7,'copper');const c=P(x+15,172,7);h+=`<ellipse class="pulse" cx="${c[0]}" cy="${c[1]}" rx="22" ry="12"/>`;});h+='</g>';
+ h+=box(418,135,448,160,6,22,'jack')+box(418,170,448,195,6,22,'jack');
+ [[433,147],[433,182]].forEach(([x,y])=>{const c=P(x,y,22);h+=`<ellipse cx="${c[0]}" cy="${c[1]}" rx="7" ry="4" fill="#000"/>`;});
+ const c0=P(400,80,18),c1=P(470,80,18),c2=P(470,-40,18);
+ h+=`<path class="cable" id="cable" d="M${c0[0]},${c0[1]} L${c1[0]},${c1[1]} Q${c1[0]+40},${c1[1]-10} ${c2[0]},${c2[1]}"/>`;
+ h+=WIRES.map(w=>`<path class="w ${w[4]}" id="w-${w[0]}" d="${arc(w[1],w[2],w[3])}"/>`).join('');
+ const T=(t,x,y,a)=>`<text x="${x.toFixed(0)}" y="${y.toFixed(0)}" text-anchor="${a||'middle'}">${t}</text>`;
+ h+=T('STM32H750',347,128)+T('SDRAM 64 MB',272,104)+T('QSPI 8 MB',432,204,'start')+T('Codec',392,246,'start')+T('Pot',200,50)+T('MPR121 + touch pads',120,232)+T('Audio in · out',432,374,'start')+T('USB to computer',640,222,'end');
+ $('b3').innerHTML=h;
+}
+const IO={'Enter ST’s DFU mode':['usb'],'Written to internal flash':['usb'],'Install the Daisy bootloader once':['usb'],'Grace period':['usb','led'],'Written to QSPI flash':['usb','q'],'Copied into SRAM':['q'],'Runs straight from QSPI':['q'],'hw.Init() wakes up the board':['sd','q'],'Big buffers already have an address':['sd'],'Audio is running':['audio','sd','pot','touch'],'Recording a sample':['in','sd','touch'],'Saving settings':['q','pot'],'Power off':['off'],'Flash a plain firmware':['usb'],'Play firmware B':['audio','pot','touch'],'Reinstall the bootloader':['usb'],'It finds a program':['q'],'Settings come back too':['q']};
+const SAY={usb:'USB carries data from the computer',q:'MCU ↔ QSPI flash',sd:'MCU ↔ SDRAM',audio:'audio in → codec → MCU → codec → out',in:'audio in → codec → MCU, into the sample buffer',pot:'the pot’s voltage is read by the ADC',touch:'MPR121 sends touch data over I2C',led:'LED pulses: grace period',off:'no power: RAM is empty, flash keeps its contents'};
+const used=s=>(s||[]).filter(x=>!['rnd','res','rec0','rom'].includes(x[1])).reduce((a,x)=>a+x[2],0);
+let F={fl:0,ram:0,q:0,sd:0},anim=0;
+function board(st,step){
+ const io=IO[step.t]||[];
+ WIRES.forEach(w=>$('w-'+w[0]).classList.toggle('on',w[5].some(k=>io.includes(k))));
+ $('cable').classList.toggle('on',io.includes('usb'));
+ $('knob').classList.toggle('on',io.includes('pot'));
+ $('pads').classList.toggle('touch',io.includes('touch'));
+ $('led').classList.toggle('on',io.includes('led'));
+ $('b3').classList.toggle('off',io.includes('off'));
+ const hi=step.hi;
+ $('g-mcu').classList.toggle('glow',['rom','iflash','dtcm','axi','d2','bkp'].some(r=>hi.includes(r)));
+ $('g-q').classList.toggle('glow',['qres','qprog','qfree'].some(r=>hi.includes(r)));
+ $('g-sd').classList.toggle('glow',hi.includes('sdram'));
+ $('g-codec').classList.toggle('glow',io.includes('audio')||io.includes('in'));
+ $('g-mpr').classList.toggle('glow',io.includes('touch'));
+ $('f-fl').classList.toggle('bt',((st.iflash||[])[0]||[])[1]==='boot');
+ $('t-sd').classList.toggle('noise',(st.sdram||[]).some(x=>x[1]==='rnd'));
+ $('now').innerHTML=io.length?'<b>Now:</b> '+io.map(k=>SAY[k]).join(' · '):'<b>Now:</b> nothing moving';
+ const T={fl:used(st.iflash)/100,ram:Math.min(1,(used(st.dtcm)+used(st.axi)+used(st.d2))/120),q:Math.min(1,(used(st.qprog)+used(st.qfree))/80),sd:Math.min(1,used(st.sdram)/80)};
+ const S=Object.assign({},F),t0=performance.now(),id=++anim;
+ const tick=now=>{if(id!==anim)return;const k=reduce?1:Math.min(1,(now-t0)/700),e=k*(2-k);
+  Object.keys(T).forEach(n=>{F[n]=S[n]+(T[n]-S[n])*e;$('f-'+n).setAttribute('points',barPts(n,F[n]));});
+  if(k<1)requestAnimationFrame(tick);};
+ requestAnimationFrame(tick);
+}
+function fly(from,to,label,cls){
+ const stage=$('stage'),a=(from==='bin'?$('bin'):$('r-'+from)).getBoundingClientRect(),b=$('r-'+to).getBoundingClientRect(),s=stage.getBoundingClientRect();
+ const el=document.createElement('div');el.className='fly seg '+cls;el.textContent=label;
+ el.style.left=(a.left-s.left+a.width/2)+'px';el.style.top=(a.top-s.top+a.height/2)+'px';
+ stage.appendChild(el);
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{el.style.transform=`translate(${b.left-a.left+(b.width-a.width)/2}px,${b.top-a.top+(b.height-a.height)/2}px)`;}));
+ setTimeout(()=>{el.style.opacity='0'},650);setTimeout(()=>el.remove(),1400);
+}
+function go(i,anim){
+ const sc=SC[cur];idx=Math.max(0,Math.min(i,sc.steps.length-1));const step=sc.steps[idx];
+ $('num').textContent=`Step ${idx+1} of ${sc.steps.length} · ${sc.name}`;
+ $('ttl').textContent=step.t;$('desc').innerHTML=step.d;
+ $('binsz').textContent=sc.bin;
+ $('prev').disabled=idx===0;$('next').disabled=idx===sc.steps.length-1;
+ $('steps').innerHTML=sc.steps.map((s,k)=>`<button data-i="${k}" aria-current="${k===idx}">${s.t}</button>`).join('');
+ const st=stateAt(idx);
+ if(anim&&step.fly&&!reduce){step.fly.forEach(f=>fly(...f));paint(stateAt(idx-1),step);setTimeout(()=>paint(st,step),700);}
+ else paint(st,step);
+ const cb=$('steps').querySelector('[aria-current=true]');if(cb)cb.scrollIntoView({block:'nearest',inline:'center',behavior:reduce?'auto':'smooth'});
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play';}
+$('play').addEventListener('click',()=>{
+ if(timer){stop();return;}
+ if(idx>=SC[cur].steps.length-1)go(0,false);
+ $('play').textContent='Pause';
+ timer=setInterval(()=>{if(idx>=SC[cur].steps.length-1){stop();return;}go(idx+1,true);},5200);
+});
+$('next').addEventListener('click',()=>{stop();go(idx+1,true);});
+$('prev').addEventListener('click',()=>{stop();go(idx-1,false);});
+$('steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;stop();const n=+b.dataset.i;go(n,n===idx+1);});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;stop();cur=b.dataset.k;
+ $('tabs').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));go(0,false);});
+document.addEventListener('keydown',e=>{if(e.target.closest('input,select'))return;if(e.key==='ArrowRight'){stop();go(idx+1,true);}if(e.key==='ArrowLeft'){stop();go(idx-1,false);}});
+go(0,false);
+
+const MB=1048576,SD=64*MB,QF=8*MB-256*1024-300*1024;
+function fmt(b){return b>=MB?(b/MB).toFixed(b>=10*MB?0:1)+' MB':Math.round(b/1024)+' kB';}
+function secs(s){return s<60?s+' s':Math.floor(s/60)+' min '+(s%60?s%60+' s':'');}
+function calc(){
+ const r=+$('cr').value,c=+$('cc').value,f=+$('cf').value,s=+$('cs').value,b=s*r*c*f;
+ $('csv').textContent=secs(s);$('cmb').textContent=fmt(b);
+ $('cmax').textContent=`SDRAM could hold at most ${secs(Math.floor(SD/(r*c*f)))} in this format.`;
+ const p1=b/SD*100,p2=b/QF*100;
+ $('m1').style.width=Math.min(p1,100)+'%';$('m2').style.width=Math.min(p2,100)+'%';
+ $('m1t').textContent=`SDRAM (64 MB): ${p1>100?'does not fit':p1.toFixed(1)+'% used'}`;
+ $('m2t').textContent=`Free QSPI to keep it after power-off (~7.5 MB): ${p2>100?'does not fit':p2.toFixed(1)+'% used'}`;
+}
+['cr','cc','cf','cs'].forEach(id=>$(id).addEventListener('input',calc));calc();
+}
+</script>
+</body>
+</html>

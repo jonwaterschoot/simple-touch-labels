@@ -164,7 +164,7 @@ git push origin <span data-f="branch"></span></pre></li>
       </div></li>
       <li class="step"><span class="num" aria-hidden="true" data-have="1c">1e</span><div class="card">
         <div class="head"><b>A release with the .bin</b><span class="tools"><span class="tool">GitHub</span></span></div>
-        <p><a data-link="newrelease" target="_blank">Releases › Draft a new release</a>, a tag such as <code>v1.0.0</code>, and the firmware attached, named in lowercase with hyphens: <code>my-firmware-v1.0.0.bin</code>. People flash that file with the <a href="https://flash.daisy.audio/" target="_blank">Daisy Web Programmer</a>, or with <b>Upload to device…</b> on the firmware's page in the library, which takes the latest release and says whether it needs the Daisy bootloader. The directory recommends it (it warns without one) and will need it for one-click flashing later.</p>
+        <p><a data-link="newrelease" target="_blank">Releases › Draft a new release</a>, a tag such as <code>v1.0.0</code>, and the firmware attached, named in lowercase with hyphens: <code>my-firmware-v1.0.0.bin</code>. People flash that file with the <a href="https://flash.daisy.audio/" target="_blank">Daisy Web Programmer</a>, or with <b>Upload to device…</b> on the firmware's page in the library, which takes the latest release and says whether it needs the Daisy bootloader (<a href="#memory">what the bootloader changes</a>). The directory recommends it (it warns without one) and will need it for one-click flashing later.</p>
         <details class="more"><summary>In detail</summary>
           <p class="hint" data-cap="relCap"></p>
           <ol>
@@ -419,6 +419,15 @@ git push origin <span data-f="branch"></span></pre></li>
       <li><b>The directory entry</b> only changes when the name, description or repository does.</li>
     </ul>
     <p><button type="button" id="gReset">Clear my ticks</button></p>
+
+    <h2 id="memory">Background: where a firmware goes on the Daisy</h2>
+    <p>The <a href="memory.html" target="_blank">Daisy Seed memory map ↗</a> steps through what happens to a <code>.bin</code>: where the Web Programmer and the Daisy bootloader write it, how it boots, where delay lines, reverbs and recorded samples live, and what survives power-off. A 3D drawing of the board shows the chips filling and the signals from USB, the audio jacks, a pot and the MPR121.</p>
+    <ul>
+      <li><b>Plain firmware</b> (<code>BOOT_NONE</code>): written to the chip's own 128 kB flash. Flashing it removes the Daisy bootloader.</li>
+      <li><b>Daisy bootloader</b> (<code>BOOT_SRAM</code>, <code>BOOT_QSPI</code>): the firmware goes to the 8 MB QSPI flash at <code>0x90040000</code>. It runs from SRAM (up to 480 kB) or straight from QSPI.</li>
+      <li><b>Buffers:</b> a <code>DSY_SDRAM_BSS</code> buffer gets a fixed place in the 64 MB SDRAM when the firmware is built. SDRAM loses everything at power-off.</li>
+      <li><b>Saved settings:</b> written to QSPI at an address the firmware picks. Flashing a plain firmware leaves them in place, so a bootloader firmware comes back with its settings once the bootloader is reinstalled.</li>
+    </ul>
 
     <h2 id="readme-minimum">A README for any firmware</h2>
     <p>For anyone sharing Simple Touch firmware, listed here or not. A player with the instrument in front of them looks up one control at a time, so the controls go in a table, in <code>README.md</code> at the root of the repository.</p>
