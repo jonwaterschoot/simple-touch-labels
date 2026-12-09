@@ -31,34 +31,46 @@ button,select,input{font:inherit;color:inherit}
 
 <style>
 .top{background:var(--flash);color:#fff;padding-block:clamp(22px,3vw,40px)}
+.top a{color:#fff}
+.top .back{margin:0 0 14px;font-size:14px}
 .top h1{font-size:clamp(32px,4.6vw,50px);max-width:20ch}
-.top p{margin:12px 0 0;max-width:68ch;color:#e3e9ff}
+.top .lead{margin:12px 0 0;max-width:68ch;color:#e3e9ff}
 .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:16px;font-size:14px;color:#fff}
 .legend span{display:inline-flex;align-items:center;gap:7px}
 .legend i{width:14px;height:14px;border-radius:3px;display:inline-block;border:1px solid #fff}
+@media(min-width:1100px){
+ .top{padding:14px max(3vw,16px) 16px}
+ .top .wrap{max-width:1600px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px 48px}
+ .top .back{margin-bottom:4px}
+ .top h1{font-size:30px;max-width:16em}
+ .top .intro{max-width:80ch}
+ .top .lead{margin:0;font-size:15px;line-height:1.45}
+ .legend{margin-top:8px}
+}
 </style>
-<header class="band top"><div class="wrap">
-<p style="margin:0 0 14px;font-size:14px"><a href="guide.html#memory" style="color:#fff">← Simple Touch guide</a></p>
-<h1>What happens to a firmware .bin on the Daisy Seed</h1>
-<p>A Daisy has three memory chips. Some memory keeps its contents without power, some forgets everything. Pick a way of flashing, then step through upload, boot, playing, recording, saving and switching off.</p>
-<div class="legend"><span><i style="background:#c9d5ff"></i>Flash: keeps data without power</span><span><i style="background:#ffd9c7"></i>RAM: forgets at power-off</span><span><i style="background:#3fd1a8"></i>Saved settings</span></div>
+<header class="band top" id="top"><div class="wrap">
+<div><p class="back"><a href="guide.html#memory">← Simple Touch guide</a></p>
+<h1>What happens to a firmware .bin on the Daisy Seed</h1></div>
+<div class="intro"><p class="lead">A Daisy has three memory chips. Some memory keeps its contents without power, some forgets everything. Pick a way of flashing, then step through upload, boot, playing, recording, saving and switching off.</p>
+<div class="legend"><span><i style="background:#c9d5ff"></i>Flash: keeps data without power</span><span><i style="background:#ffd9c7"></i>RAM: forgets at power-off</span><span><i style="background:#3fd1a8"></i>Saved settings</span></div></div>
 </div></header>
 
 <style>
 .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
 .tabs button{min-height:44px;padding:8px 14px;border:1.5px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer;font-weight:600;font-size:15px}
 .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.tabs button:focus-visible,.ctl button:focus-visible,.steps button:focus-visible{outline:3px solid var(--ram);outline-offset:2px}
-#stage{position:relative;display:grid;gap:20px;grid-template-columns:minmax(0,1fr);grid-template-areas:"board" "story" "chips"}
-@media(min-width:900px){#stage{grid-template-columns:330px minmax(0,1fr);grid-template-areas:"story board" "story chips";align-items:start}.story{position:sticky;top:12px}}
-.story{grid-area:story;display:flex;flex-direction:column;gap:14px}
-.chips{grid-area:chips}
-.board{grid-area:board;margin:0;border:1.5px solid var(--line);border-radius:12px;padding:8px 8px 10px;background:light-dark(#f7f9fc,#10151e)}
-.board svg{display:block;width:100%;height:auto;transition:opacity .5s}
+.tabs button:focus-visible,.ctl button:focus-visible{outline:3px solid var(--ram);outline-offset:2px}
+/* Phone and tablet: one column, the board pinned at the top and the step buttons at the bottom.
+   Laptop (#stage grid below): steps | board, file, SDRAM | internal chips and QSPI, all in one screen. */
+#stage{position:relative;display:flex;flex-direction:column;gap:16px}
+.story{display:contents}
+.board{order:1}.steps{order:2}.bin{order:3}.chips{order:4}#sd{order:5}#stage>.note{order:6}.ctl{order:7}
+.board{margin:0;border:1.5px solid var(--line);border-radius:12px;padding:8px 8px 10px;background:light-dark(#f7f9fc,#10151e)}
+.board svg{display:block;width:100%;height:auto;max-height:70svh;transition:opacity .5s}
 .board svg.off{opacity:.4}
 .board figcaption{font-size:14px;padding:4px 8px 0;min-height:1.6em}
 .board figcaption b{color:var(--ram)}
-.board text{font:600 12.5px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:light-dark(#f7f9fc,#10151e);stroke-width:4px;stroke-linejoin:round}
+.board text{font:600 14px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:light-dark(#f7f9fc,#10151e);stroke-width:4px;stroke-linejoin:round}
 .bx polygon{stroke:rgb(0 0 0/.3);stroke-width:.6;stroke-linejoin:round}
 .carrier .t{fill:light-dark(#cfd6e2,#283041)}.carrier .l{fill:light-dark(#aab3c3,#1d2330)}.carrier .r{fill:light-dark(#959fb1,#171c27)}
 .module .t{fill:#1e232d}.module .l{fill:#14181f}.module .r{fill:#0f1218}
@@ -86,36 +98,49 @@ button,select,input{font:inherit;color:inherit}
 @keyframes ping{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(1.7)}}
 .led{fill:#5a2a22}.led.on{fill:#ff5a3c;animation:blink 1.25s ease-in-out infinite}
 @keyframes blink{50%{opacity:.25}}
-.bin{border:2px solid var(--ink);border-radius:10px;padding:12px 14px;background:var(--bg);transition:box-shadow .3s}
+.bin{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;border:2px solid var(--ink);border-radius:10px;padding:8px 12px;background:var(--bg);transition:box-shadow .3s}
 .bin.hi,.row.hi{box-shadow:0 0 0 3px var(--ram)}
-.bin h3{font-size:18px;display:flex;justify-content:space-between;gap:8px}
-.bin h3 span{font:500 14px Inter,sans-serif;color:var(--mut);white-space:nowrap}
-.bin ol{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:4px;font-size:14px}
-.bin li{display:flex;gap:8px;align-items:center}
-.bin li i{flex:none;width:10px;height:18px;border-radius:2px;background:var(--flash)}
-.bin li i.d{background:var(--flash2);border:1px solid var(--flash)}
-.bin .not{margin:10px 0 0;font-size:13px;color:var(--mut)}
-.cap{background:var(--pane);border-radius:10px;padding:16px;flex:1}
-.cap .n{font-size:14px;color:var(--mut);margin:0}
-.cap h2{font-size:24px;margin:4px 0 8px}
-.cap p.d{margin:0;font-size:16px}
-.ctl{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.bin h3{font-size:16px;white-space:nowrap}
+.bin h3 span{font:500 13px Inter,sans-serif;color:var(--mut);margin-left:6px}
+.bin .bar{flex:1 1 230px;margin:0}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{position:relative}
+.steps li::before{content:"";position:absolute;left:12px;top:0;bottom:0;width:2px;background:var(--line)}
+.steps li:first-child::before{top:17px}
+.steps li:last-child::before{bottom:auto;height:17px}
+.steps button{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:4px 6px 4px 0;border:0;border-radius:8px;background:none;color:var(--mut);text-align:left;font-size:14px;line-height:1.3;cursor:pointer}
+.steps button:hover span{text-decoration:underline}
+.steps button:focus-visible{outline:3px solid var(--ram);outline-offset:-2px}
+.steps b{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);font:600 12px/1 Inter,sans-serif}
+.steps .done button{color:var(--ink)}
+.steps .done b{border-color:var(--ink)}
+.steps .cur button{color:var(--ink);font-weight:600;font-size:16px}
+.steps .cur b{background:var(--ram);border-color:var(--ram);color:light-dark(#fff,#0c0f16)}
+.steps .d{display:none;margin:2px 0 12px 36px;font-size:15px;line-height:1.5}
+.steps .cur .d{display:block;animation:in .35s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(-4px)}}
+@media(pointer:coarse){.steps button{min-height:44px}}
+.ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;bottom:0;z-index:3;padding:10px 0;background:var(--bg);border-top:1px solid var(--line);box-shadow:0 0 0 100vmax var(--bg);clip-path:inset(0 -100vmax)}
 .ctl button{min-height:44px;min-width:44px;padding:8px 14px;border-radius:8px;border:1.5px solid var(--ink);background:var(--bg);cursor:pointer;font-weight:600}
 .ctl button.go{background:var(--ink);color:var(--bg)}
 .ctl button:disabled{opacity:.35;cursor:default}
-.chips{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:700px){.chips{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}.chip.mcu{grid-row:span 2}}
-.chip{border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)}
-.chip h3{font-size:18px}
-.chip .sub{margin:2px 0 10px;font-size:13px;color:var(--mut)}
-.row{border-radius:8px;padding:7px 9px 9px;margin-top:6px;transition:box-shadow .3s,opacity .4s;border-left:5px solid var(--flash);background:var(--pane)}
+#num{margin-left:auto;font-size:14px;color:var(--mut)}
+.chips{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);align-content:start}
+@media(min-width:700px){.chips{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
+.chip{border:1.5px solid var(--line);border-radius:12px;padding:8px 10px 10px;background:var(--bg)}
+.chip h3{font-size:16px;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
+.chip h3 small{font:400 12.5px/1.4 Inter,sans-serif;letter-spacing:0;color:var(--mut)}
+.row{border-radius:7px;padding:3px 8px 5px;margin-top:4px;transition:box-shadow .3s,opacity .4s;border-left:4px solid var(--flash);background:var(--pane)}
 .row.ram{border-left-color:var(--ram)}
-.row .h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;font-size:14px}
+.row .h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;font-size:13px;line-height:1.35}
 .row .h b{font-weight:600}
-.row .h span{color:var(--mut);white-space:nowrap;font-size:13px}
-.bar{display:flex;height:26px;margin-top:5px;border-radius:5px;overflow:hidden;background:var(--bg);border:1px solid var(--line)}
-.seg{height:100%;font-size:12.5px;line-height:24px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:width .6s;position:relative;border-right:1px solid var(--bg)}
+.row .h span{color:var(--mut);white-space:nowrap;font-size:12px}
+.bar{display:flex;height:22px;margin-top:3px;border-radius:5px;overflow:hidden;background:var(--bg);border:1px solid var(--line)}
+.seg{height:100%;font-size:12px;line-height:20px;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:width .6s;position:relative;border-right:1px solid var(--bg)}
+/* A bar's only segment grows to fit its label. Bars are not to scale. */
+.seg:only-child{min-width:max-content}
 .seg.code{background:var(--flash);color:#fff}
+.seg.ini{background:var(--flash2);color:var(--ink)}
 .seg.boot{background:var(--boot);color:light-dark(#fff,#0c0f16)}
 .seg.rom{background:light-dark(#9aa3b5,#4a5366);color:light-dark(#fff,#e7eaf1)}
 .seg.data{background:var(--ram2);color:var(--ink)}
@@ -127,44 +152,59 @@ button,select,input{font:inherit;color:inherit}
 .seg.res{background:transparent;color:var(--mut);box-shadow:inset 0 0 0 1.5px var(--line)}
 .seg.L::after{content:"";position:absolute;top:0;bottom:0;width:3px;background:light-dark(#10131a,#fff);animation:head 2.4s linear infinite}
 @keyframes head{from{left:0}to{left:100%}}
-.empty{font-size:12.5px;line-height:24px;color:var(--mut);padding:0 8px}
+.empty{font-size:12px;line-height:20px;color:var(--mut);padding:0 8px}
 .fly{position:absolute;z-index:5;translate:-50% -50%;padding:5px 10px;border-radius:6px;font-size:13px;font-weight:600;white-space:nowrap;pointer-events:none;transition:transform .7s cubic-bezier(.5,0,.3,1),opacity .7s;box-shadow:0 6px 18px rgb(0 0 0/.25)}
-.steps{display:flex;gap:6px;overflow-x:auto;padding:16px 0 4px}
-.steps button{flex:none;min-height:44px;padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px}
-.steps button[aria-current=true]{border-color:var(--ram);background:var(--ram);color:light-dark(#fff,#0c0f16)}
 .note{font-size:13px;color:var(--mut);margin:8px 0 0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:1099.98px) and (min-height:560px){
+ .board{position:sticky;top:0;z-index:3;box-shadow:0 0 0 100vmax var(--bg);clip-path:inset(-100vmax -100vmax 0)}
+ .board svg{max-height:30svh}
+ .board figcaption{font-size:13px}
+}
+/* --hd is the header's height, set from the script, so header and stage share the first screen. */
+@media(min-width:1100px) and (min-height:560px){
+ .play{height:100dvh;padding:10px max(3vw,16px) 12px}
+ .play>.wrap{max-width:1600px;height:100%;display:flex;flex-direction:column}
+ .tabs{margin-bottom:12px}
+ #stage{flex:1;min-height:0;display:grid;gap:12px 18px;grid-template-columns:clamp(290px,23vw,370px) minmax(0,1fr) clamp(350px,28vw,460px);grid-template-rows:minmax(0,1fr) auto auto auto;grid-template-areas:"story board chips" "story bin chips" "story sd chips" "story note chips"}
+ .story{grid-area:story;display:flex;flex-direction:column;min-height:0}
+ .steps{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 4px 8px 0}
+ .ctl{position:static;padding:12px 0 0;box-shadow:none;clip-path:none}
+ .board{grid-area:board;min-height:0;display:flex;flex-direction:column}
+ .board svg{flex:1 1 0;min-height:0;max-height:none}
+ .board figcaption{min-height:calc(3em + 4px)}
+ .bin{grid-area:bin}
+ #sd{grid-area:sd}
+ #stage>.note{grid-area:note;margin:0}
+ .chips{grid-area:chips;min-height:0;overflow-y:auto;overscroll-behavior:contain;grid-template-columns:minmax(0,1fr);gap:10px}
+}
+@media(min-width:1100px) and (min-height:780px){
+ .play{height:max(600px,calc(100dvh - var(--hd,0px)))}
+}
 </style>
 <main>
-<section class="band"><div class="wrap">
+<section class="band play"><div class="wrap">
 <div class="tabs" role="group" aria-label="Flashing method" id="tabs"></div>
 <div id="stage">
  <figure class="board"><svg id="b3" viewBox="0 0 680 400" role="img" aria-label="Simplified 3D drawing of a Daisy Seed on a Simple Touch style board, with chips filling up and signals moving between USB, audio jacks, a pot, the MPR121 touch chip and the memory chips"></svg><figcaption id="now"></figcaption></figure>
  <div class="story">
-  <div class="bin" id="bin">
-   <h3>firmware.bin <span id="binsz"></span></h3>
-   <ol>
-    <li><i></i>Vector table: where to start</li>
-    <li><i></i>Code (.text)</li>
-    <li><i></i>Constants (.rodata): wavetables, lookup tables</li>
-    <li><i class="d"></i>Starting values of variables (.data)</li>
-   </ol>
-   <p class="not">Not in the file: zeroed variables (.bss) and <code>DSY_SDRAM_BSS</code> buffers. They only get an address.</p>
-  </div>
-  <div class="cap" aria-live="polite">
-   <p class="n" id="num"></p>
-   <h2 id="ttl"></h2>
-   <p class="d" id="desc"></p>
-   <div class="ctl">
-    <button id="prev" aria-label="Previous step">←</button>
-    <button id="play" class="go">Play</button>
-    <button id="next" aria-label="Next step">→</button>
-   </div>
+  <ol class="steps" id="steps" aria-label="Steps"></ol>
+  <div class="ctl">
+   <button id="prev" aria-label="Previous step">←</button>
+   <button id="play" class="go">Play</button>
+   <button id="next" aria-label="Next step">→</button>
+   <span id="num"></span>
   </div>
  </div>
+ <div class="bin" id="bin">
+  <h3>firmware.bin<span id="binsz"></span></h3>
+  <div class="bar"><div class="seg code" style="width:20%" title="Vector table: where the CPU starts">vectors</div><div class="seg code" style="width:34%" title="Code (.text)">code</div><div class="seg code" style="width:28%" title="Constants (.rodata): wavetables, lookup tables">constants</div><div class="seg ini" style="width:18%" title="Starting values of variables (.data)">.data</div></div>
+ </div>
  <div class="chips" id="chips"></div>
+ <div id="sd"></div>
+ <p class="note">Bars are not to scale. Firmware sizes in the steps are examples. Addresses are the STM32H750 / Daisy Seed defaults.</p>
+ <p class="vh" id="say" aria-live="polite"></p>
 </div>
-<nav class="steps" id="steps" aria-label="Steps"></nav>
-<p class="note">Bars are not to scale. Firmware sizes in the steps are examples. Addresses are the STM32H750 / Daisy Seed defaults.</p>
 </div></section>
 
 <style>
@@ -240,10 +280,10 @@ dt{font-weight:600}dd{margin:2px 0 0;color:var(--mut)}
 <script>
 {
 const ROWS={rom:['System bootloader (ROM)','built in','0x1FF00000',0],iflash:['Internal flash','128 kB','0x08000000',0],dtcm:['DTCM RAM','128 kB','0x20000000',1],axi:['AXI SRAM','512 kB','0x24000000',1],d2:['D2 SRAM','288 kB','0x30000000',1],bkp:['Backup SRAM · survives a reset','4 kB','0x38800000',1],qres:['Start of QSPI','256 kB','0x90000000',0],qprog:['Program slot','up to ~7.75 MB','0x90040000',0],qfree:['After the program','the rest','',0],sdram:['SDRAM','64 MB','0xC0000000',1]};
-const CHIPS=[['mcu','STM32H750 microcontroller','The brain: CPU plus its own memories',['rom','iflash','dtcm','axi','d2','bkp']],['qspi','QSPI flash','IS25LP064 · 8 MB · keeps data',['qres','qprog','qfree']],['sdram','SDRAM','64 MB · big and fast · forgets at power-off',['sdram']]];
+const CHIPS=[['mcu','STM32H750','microcontroller: CPU plus its own memories',['rom','iflash','dtcm','axi','d2','bkp']],['qspi','QSPI flash','IS25LP064 · 8 MB · keeps data',['qres','qprog','qfree']],['sdram','SDRAM','64 MB · big and fast · forgets at power-off',['sdram']]];
 const RAMROWS=['dtcm','axi','d2','bkp','sdram'];
 
-const binStep={t:'The .bin file',d:'A .bin is a plain copy of bytes with no addresses in it. The linker already decided where each part must go, and APP_TYPE in the Makefile picks that layout. The same code built three ways gives three different .bin files. Buffers only get an address and take no space in the file. A 100 kB .bin can still use 10 MB of SDRAM.',hi:['bin']};
+const binStep={t:'The .bin file',d:'A .bin is a plain copy of bytes with no addresses in it. It holds the vector table (where the CPU starts), the code (.text), constants such as wavetables (.rodata) and the starting values of variables (.data). The linker already decided where each part must go, and APP_TYPE in the Makefile picks that layout. The same code built three ways gives three different .bin files. Zeroed variables (.bss) and <code>DSY_SDRAM_BSS</code> buffers are not in the file. They only get an address, so a 100 kB .bin can still use 10 MB of SDRAM.',hi:['bin']};
 const install={t:'Install the Daisy bootloader once',d:'Through ST’s DFU (the web programmer’s bootloader option, or <code>make program-boot</code>) the Daisy bootloader goes into internal flash. It replaces any plain firmware there and keeps the first 256 kB of QSPI free.',fly:[['bin','iflash','Daisy bootloader','boot']],s:{iflash:[['Daisy bootloader','boot',85]],qres:[['left free','res',100]]},hi:['iflash','qres']};
 const grace={t:'Grace period',d:'At every power-on the bootloader waits about 2.5 seconds with a pulsing LED. Press BOOT to make it wait longer. During this time it accepts a firmware over USB (DFU), or picks up the first .bin it finds on an SD card or USB drive.',hi:['iflash']};
 const reset={t:'Clean reset',d:'The bootloader leaves a note in backup SRAM, a tiny memory that survives a reset. Then it resets the chip, so the firmware starts with untouched hardware.',s:{bkp:[['boot note','boot',50]]},hi:['bkp']};
@@ -258,7 +298,7 @@ function tail(ram,q){return [
 ];}
 
 const SC={
-none:{name:'Plain firmware',bin:'96 kB',base:{},steps:[binStep,
+plain:{name:'Plain firmware',bin:'96 kB',base:{},steps:[binStep,
 {t:'Enter ST’s DFU mode',d:'Hold BOOT and tap RESET. The chip starts the system bootloader that ST built into read-only memory. It can’t be erased, so a Daisy can always be recovered this way. The Electrosmith web programmer and <code>make program-dfu</code> talk to it over USB.',hi:['rom']},
 {t:'Written to internal flash',d:'The .bin goes to 0x08000000, the chip’s own 128 kB flash, so 128 kB is the size limit for this method. Whatever was there is overwritten, including a Daisy bootloader. QSPI flash is not touched, so data stored there stays.',fly:[['bin','iflash','firmware','code']],s:{iflash:[['firmware · 96 kB','code',75]]},hi:['iflash']},
 {t:'Power on',d:'After a reset the CPU reads the first two values at 0x08000000: where the stack starts and where the startup code is. Then it jumps there.',hi:['iflash']},
@@ -287,10 +327,11 @@ back:{name:'The firmware that came back',bin:'',base:{iflash:[['Daisy bootloader
 
 const $=id=>document.getElementById(id);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let cur='none',idx=0,timer=null;
+let cur='plain',idx=0,timer=null,tok=0;
 
 $('tabs').innerHTML=Object.entries(SC).map(([k,v])=>`<button data-k="${k}" aria-pressed="${k===cur}">${v.name}</button>`).join('');
-$('chips').innerHTML=CHIPS.map(([id,n,sub,rows])=>`<div class="chip ${id}"><h3>${n}</h3><p class="sub">${sub}</p>${rows.map(r=>{const m=ROWS[r];return `<div class="row${m[3]?' ram':''}" id="r-${r}"><div class="h"><b>${m[0]}</b><span>${m[1]}${m[2]?' · '+m[2]:''}</span></div><div class="bar"></div></div>`}).join('')}</div>`).join('');
+const chip=([id,n,sub,rows])=>`<div class="chip ${id}"><h3>${n} <small>${sub}</small></h3>${rows.map(r=>{const m=ROWS[r];return `<div class="row${m[3]?' ram':''}" id="r-${r}"><div class="h"><b>${m[0]}</b><span>${m[1]}${m[2]?' · '+m[2]:''}</span></div><div class="bar"></div></div>`}).join('')}</div>`;
+$('chips').innerHTML=chip(CHIPS[0])+chip(CHIPS[1]);$('sd').innerHTML=chip(CHIPS[2]);
 
 function stateAt(i){
  const sc=SC[cur];const st=Object.assign({rom:[['ST DFU bootloader','rom',100]]},sc.base);
@@ -370,32 +411,54 @@ function fly(from,to,label,cls){
  requestAnimationFrame(()=>requestAnimationFrame(()=>{el.style.transform=`translate(${b.left-a.left+(b.width-a.width)/2}px,${b.top-a.top+(b.height-a.height)/2}px)`;}));
  setTimeout(()=>{el.style.opacity='0'},650);setTimeout(()=>el.remove(),1400);
 }
+/* Scrolls a box with its own scrollbar (the laptop layout) so el shows. The page itself does not move. */
+function keep(box,el,pad=8){
+ if(!el||box.scrollHeight<=box.clientHeight)return;
+ const b=box.getBoundingClientRect(),e=el.getBoundingClientRect();
+ if(e.top<b.top+8)box.scrollTop+=e.top-b.top-8;
+ else if(e.bottom>b.bottom-pad)box.scrollTop+=Math.min(e.bottom-b.bottom+pad,e.top-b.top-8);
+}
+/* On a laptop too short for header and stage together, a click in the stage scrolls the whole stage into view. */
+const fit=matchMedia('(min-width:1100px) and (min-height:560px)'),play=document.querySelector('.play');
+function show(){const r=play.getBoundingClientRect();if(fit.matches&&(r.top<-2||r.bottom>innerHeight+2))play.scrollIntoView({behavior:reduce?'auto':'smooth'});}
+function build(){
+ $('steps').innerHTML=SC[cur].steps.map((s,k)=>`<li><button data-i="${k}"><b>${k+1}</b><span>${s.t}</span></button><div class="d">${s.d}</div></li>`).join('');
+ $('steps').scrollTop=0;
+ $('tabs').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.k===cur));
+}
 function go(i,anim){
- const sc=SC[cur];idx=Math.max(0,Math.min(i,sc.steps.length-1));const step=sc.steps[idx];
- $('num').textContent=`Step ${idx+1} of ${sc.steps.length} · ${sc.name}`;
- $('ttl').textContent=step.t;$('desc').innerHTML=step.d;
+ const sc=SC[cur],n=sc.steps.length;idx=Math.max(0,Math.min(i,n-1));const step=sc.steps[idx];
+ [...$('steps').children].forEach((li,k)=>{li.className=k<idx?'done':k===idx?'cur':'';const b=li.firstElementChild;if(k===idx)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');});
+ const li=$('steps').children[idx];
+ $('num').textContent=`Step ${idx+1} of ${n}`;
+ $('say').textContent=`Step ${idx+1} of ${n}: ${step.t}. ${li.lastElementChild.textContent}`;
  $('binsz').textContent=sc.bin;
- $('prev').disabled=idx===0;$('next').disabled=idx===sc.steps.length-1;
- $('steps').innerHTML=sc.steps.map((s,k)=>`<button data-i="${k}" aria-current="${k===idx}">${s.t}</button>`).join('');
- const st=stateAt(idx);
- if(anim&&step.fly&&!reduce){step.fly.forEach(f=>fly(...f));paint(stateAt(idx-1),step);setTimeout(()=>paint(st,step),700);}
+ $('prev').disabled=idx===0;$('next').disabled=idx===n-1;
+ history.replaceState(null,'',`#${cur}-${idx+1}`);
+ keep($('steps'),li,44);
+ keep($('chips'),step.hi.map(r=>$('r-'+r)).find(el=>el&&$('chips').contains(el)));
+ // tok drops the delayed paint of a step the reader has already left.
+ const st=stateAt(idx),t=++tok;
+ if(anim&&step.fly&&!reduce){step.fly.forEach(f=>fly(...f));paint(stateAt(idx-1),step);setTimeout(()=>{if(t===tok)paint(st,step)},700);}
  else paint(st,step);
- const cb=$('steps').querySelector('[aria-current=true]');if(cb)cb.scrollIntoView({block:'nearest',inline:'center',behavior:reduce?'auto':'smooth'});
 }
 function stop(){clearInterval(timer);timer=null;$('play').textContent='Play';}
 $('play').addEventListener('click',()=>{
  if(timer){stop();return;}
  if(idx>=SC[cur].steps.length-1)go(0,false);
- $('play').textContent='Pause';
+ $('play').textContent='Pause';show();
  timer=setInterval(()=>{if(idx>=SC[cur].steps.length-1){stop();return;}go(idx+1,true);},5200);
 });
-$('next').addEventListener('click',()=>{stop();go(idx+1,true);});
-$('prev').addEventListener('click',()=>{stop();go(idx-1,false);});
-$('steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;stop();const n=+b.dataset.i;go(n,n===idx+1);});
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;stop();cur=b.dataset.k;
- $('tabs').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));go(0,false);});
+$('next').addEventListener('click',()=>{stop();go(idx+1,true);show();});
+$('prev').addEventListener('click',()=>{stop();go(idx-1,false);show();});
+$('steps').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;stop();const n=+b.dataset.i;go(n,n===idx+1);show();});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;stop();cur=b.dataset.k;build();go(0,false);show();});
 document.addEventListener('keydown',e=>{if(e.target.closest('input,select'))return;if(e.key==='ArrowRight'){stop();go(idx+1,true);}if(e.key==='ArrowLeft'){stop();go(idx-1,false);}});
-go(0,false);
+// #sram-4 opens a method at a step.
+function fromHash(){const m=/^#(\w+)-(\d+)$/.exec(location.hash);if(!m||!SC[m[1]])return false;stop();cur=m[1];build();go(m[2]-1,false);return true;}
+addEventListener('hashchange',fromHash);
+if(!fromHash()){build();go(0,false);}
+const hd=$('top');new ResizeObserver(()=>document.documentElement.style.setProperty('--hd',hd.offsetHeight+'px')).observe(hd);
 
 const MB=1048576,SD=64*MB,QF=8*MB-256*1024-300*1024;
 function fmt(b){return b>=MB?(b/MB).toFixed(b>=10*MB?0:1)+' MB':Math.round(b/1024)+' kB';}
