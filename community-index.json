@@ -191,8 +191,8 @@
       "labels": "readme",
       "site": "https://vincentltm.github.io/TouchBendsWeb/",
       "release": {
-        "tag": "v0.9.1",
-        "date": "2026-11-19",
+        "tag": "v0.10.0",
+        "date": "2026-12-11",
         "bins": 1
       }
     },
