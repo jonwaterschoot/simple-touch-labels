@@ -63,7 +63,7 @@
         "FX",
         "Ambient"
       ],
-      "labels": "none",
+      "labels": "readme",
       "release": {
         "tag": "v1.0.0",
         "date": "2026-10-05",
