@@ -132,8 +132,8 @@
       "labels": "readme",
       "site": "https://ametistawaves.com/nuut",
       "release": {
-        "tag": "v.0.3",
-        "date": "2026-11-20",
+        "tag": "v0.4",
+        "date": "2026-12-19",
         "bins": 1
       }
     },
