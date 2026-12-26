@@ -70,7 +70,14 @@
       "description": "Path of the faceplate file in the same repository. Older files hold the SVG itself.",
       "type": "string"
     },
-    "fpStyle": { "type": "object" },
+    "fpStyle": {
+      "type": "object",
+      "properties": { "pixel": { "description": "Keeps an image's pixels as sharp squares.", "type": "boolean" } }
+    },
+    "drawing": {
+      "description": "Path of the creator's own panel drawing, an SVG in the same repository. Shown in the themes whose design.themes.<theme>.panel.drawing is \"own\".",
+      "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "\\.[sS][vV][gG]$" }]
+    },
     "fpDesktop": {
       "type": "object",
       "properties": {

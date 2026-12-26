@@ -328,6 +328,12 @@ g[data-key].hl-use { filter:drop-shadow(0 0 7px rgba(255,122,26,.95)); }
 .playov .hit.knob, .playov .hit.fader { cursor:ns-resize; }
 .playov .hit.lever { cursor:pointer; }
 .playov .pad { fill:var(--play); fill-opacity:0; pointer-events:all; touch-action:none; cursor:pointer; }
+/* an own drawing: the pad's artwork is its touch area, and its own pointer, cap and lever show the values */
+.playov .pad.own { opacity:0; }
+:is(.padfill, .hl-hover, .hl-use) .owncopy, :is(.padfill, .hl-hover, .hl-use) .owncopy * { fill:var(--play,#ff7a1a) !important; stroke:none !important; }
+g.padfill { opacity:0; }
+.playov .padfill .owncopy { fill-opacity:1; }
+.playov .ownlive > :not(.hit) { display:none; }
 .playov .pad.on { stroke:var(--play); stroke-width:3; stroke-linejoin:round; }
 .playov.under { pointer-events:none; }
 .playov .padfill { fill:var(--play); fill-opacity:0; }
@@ -768,3 +774,7 @@ button.lbl { min-width:8.5em; text-align:center; }
   .fwhead .body > :not(b) { grid-column:2; }
   .fwhead .fwact { margin-top:0; }
 }
+
+/* the own drawing's rows in Panel and page (designer) run over the whole grid */
+.dgrid .ownd { grid-column:1 / -1; }
+.ownfound { margin:4px 0 8px; padding-left:18px; }

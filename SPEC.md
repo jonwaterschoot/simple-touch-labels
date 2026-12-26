@@ -12,6 +12,7 @@ Only the first two rows are needed for a listing. Each of the others adds one th
 | The firmware, a `.bin` | An asset of the latest release | **Upload to device…** |
 | `simple-touch-labels.json` | Root, default branch | The control map, the creator's look, and which browser build may be played |
 | Faceplate (SVG, PNG, JPG, WebP, GIF or AVIF) | The path the label file names, `img/faceplate.svg` by default | Drawn on the panel |
+| Own panel drawing (SVG) | The path the label file names, `img/drawing.svg` by default | Shown in place of the library's panel drawing |
 | Browser builds, `<name>-<hash>.wasm` | The `simple-touch-web` branch, written by `.github/workflows/browser-build.yml` | **Play**, for the one build the label file approves |
 | Web app | `docs/`, served by GitHub Pages | Optional. The manual and Play at the creator's own address |
 
@@ -116,13 +117,38 @@ How the library and designer draw the manual. Other readers can skip all of it. 
 | Key | Value |
 |---|---|
 | `faceplate` | Path of the faceplate file, up to 8 MB. An SVG is cleaned of scripts and outside links. Older files hold the SVG itself |
-| `fpStyle` | Its placement: `area` (`panel` or `top`), `blend`, `opacity`, `scale`, `x`, `y`, `ratio`, `stretch` |
+| `fpStyle` | Its placement: `area` (`panel` or `top`), `blend`, `opacity`, `scale`, `x`, `y`, `ratio`, `stretch`, `pixel` (an image's pixels stay sharp squares) |
 | `fpDesktop` | The desktop layout's own faceplate: `art` (`same`, `own` or `none`), `faceplate` (a path, for `own`), `style` |
+| `drawing` | Path of the creator's [own drawing](#own-drawing), an SVG up to 8 MB. A theme shows it when its `design.themes.<theme>.panel.drawing` is `own` |
 | `fpLabels` | Text that is part of the faceplate: `on`, `text` per control id, and per layout `show` (`off`, `with` or `instead`) and `size` |
 | `customs` | Extra labels: `id`, `text`, `sub`, `x`, `y`, `style` |
 | `offsets` | Moved and turned labels per layout: `{"phone": {"S31": {"x": 10, "y": -170, "r": 90}}, "desktop": {}}`. Keys are a control id, `f:<id>` for its faceplate label, `n:<id>` for its name. `r` is 90, 180 or 270 |
 | `oled` | Where the display sits: `rows` (32 or 64) and per layout `x`, `y`, `w` |
 | `design`, `font`, `view` | The designer's style settings (`design.v` is 2), the font (`family`, a Google Fonts name) and the theme it was saved in |
+
+### Own drawing
+
+A panel drawing by the creator, in place of the Synthux or Simplified one. It is an SVG with the artboard `0 0 1080 1598.24` and its layers or groups named after the controls. The name is read from the Inkscape layer label, `data-name` or `id`.
+
+| Name | Part | State layers |
+|---|---|---|
+| `BASE` | Everything that never moves: the device, top plate and decoration | — |
+| `P00`–`P11` | A pad. Its artwork is also the area that plays it | `P00_on`: pressed |
+| `S30`–`S35` | A knob | `S30_pointer`: turns 150° each way around the knob's centre. Drawn pointing up |
+| `S36`, `S37` | A fader's track, vertical | `S36_cap`: slides from the bottom of the track to the top. Drawn in the middle |
+| `S09_S10` | The left switch. Its positions alone are enough | `S09_S10_left`, `S09_S10_centre`, `S09_S10_right` |
+| `S07_S08` | The right switch. Its positions alone are enough | `S07_S08_up`, `S07_S08_centre`, `S07_S08_down` |
+| `LED` | The Seed's LED | `LED_on` |
+| `IN`, `OUT` | The jacks, if their labels have to follow the drawing | — |
+
+- **Names:** capitals don't matter. `P3`, `pad-p3` and `knob-s30` are read as `P03` and `S30`. The first layer with a name counts.
+- **States:** `_on` and the switch positions other than `_centre` are hidden until the control is used. A pad, LED, knob or fader without a state layer is lit in the reader's own colour.
+- **Places:** if every pad, knob, fader and switch covers its place on the board, labels sit at the board's places. If one is drawn elsewhere, all labels go to the middle of their parts, and a control that is not in the drawing has no label.
+- **Missing parts:** on the board's places, the Simplified drawing fills in the pads, knobs, faders and switches that have no layer.
+- **Colours:** `design.themes.<theme>.panel.own` replaces colours of the SVG in that theme: `{"#e0782a": "#f0a9a4"}`. Keys are the hex colours as the SVG has them, in lower case, up to 24.
+- **Faceplate:** it is not drawn over an own drawing. The other themes still show it.
+
+A reader that doesn't know own drawings shows its usual panel.
 
 ### The card: `listing`
 
@@ -163,7 +189,7 @@ A YouTube video shows as a still with a play button. The library keeps the still
 - **`listing.tags`:** replaced by the directory entry's `tags` when it has them.
 - **`emulator`:** dropped unless `embed` is `"allowed"`, `abi` is `simple-touch-web/1`, `sha256` is 64 hex digits and `wasm` is under the same repository's raw files or its owner's Pages. A `link-only` block needs an `https://` `url`.
 - **`modes`:** dropped for another switch. A position without a name, or named twice, is left out.
-- **Look:** only plain numbers, colours and known words pass. Fonts are Google Fonts families. A faceplate path outside the pattern above is ignored.
+- **Look:** only plain numbers, colours and known words pass. Fonts are Google Fonts families. A faceplate or drawing path outside the pattern above is ignored. A drawing is cleaned as a faceplate is.
 - **`device`:** a malformed setting or preset is left out and the rest still work.
 
 The designer writes only the keys in this document. A key it doesn't know is gone after **Save file**.
