@@ -2,7 +2,7 @@
 
 One set of files per firmware repository, read by everything that shows or plays a Simple Touch firmware: Synthux Lab, this library, the designer and the uploader. Official and community firmwares follow the same route; only where they are listed differs.
 
-Background, findings and the reasoning behind each step are in [notes.md](notes.md). Finished items are in the [Archive](#archive) at the end. Updated 2026-11-17.
+Background, findings and the reasoning behind each step are in [notes.md](notes.md). Finished items are in the [Archive](#archive) at the end. Updated 2026-12-26.
 
 ## Where it stands
 
@@ -78,6 +78,8 @@ A creator's push can't start the Action (their repository would need a token for
 
 ### Library
 
+- [ ] Own drawings, by hand: Play with a firmware, a board over **Connect to Simple Touch**, a touch screen, Firefox and Safari. Then an SVG saved by Inkscape, Illustrator, Figma and Affinity.
+- [ ] Own drawings: the library card still draws the blank panel. **Make from the drawing** saves a picture for it.
 - [ ] Page to board, the light way: in **Connect to Simple Touch** a pad or knob on the page sends the control's own `midi` entry (`CC 20`, `note 36 ch 10`) to the board. Page only: no firmware change and no new key. A control without a `midi` entry sends nothing.
 - [ ] `officials.json` (`id, label, repo, example, lab`) in place of the list in `core.js`. Read each official repo's own `simple-touch-labels.json` first, `examples/*.json` as the fallback. No official repository has a label file yet, so this shows nothing new until one does. `EXAMPLES` is read while both pages start, so they have to wait for the file.
 - [ ] Firmware switcher in the player: `switchTo(doc)` = stop, set, start, keeping volume, input, lock scroll and full screen. Prev/next in full screen, swipe on a phone, `[` `]` on a keyboard, URL updated with `replaceState`. Preload the next build.
@@ -176,6 +178,12 @@ What can drift between the repos, and where it stands (2026-11-14):
 Finished items, newest first, and plans that changed.
 
 ### Done
+
+**2026-12-26**
+- Added own drawings to the designer: **Drawing** › **Own** shows an SVG with its layers named after the controls. Labels, Play and the live link follow the layers. Saved as `drawing`, with colours per theme in `panel.own`. Play was tried in headless Chromium with the mouse, without a firmware or a board.
+- Added a drawing template with every layer in place, and a list of found and missing layers after an upload.
+- Added **Pixel art** to a faceplate's placement: an image's pixels stay sharp. Saved as `fpStyle.pixel`.
+- Added **Your own drawing** to the guide.
 
 **2026-11-17**
 - Added links to the library card: `listing.links`, up to 4 of `{url, text}` after the repository, which is always first. The small card shows the first two, the open card all of them, a manual lists them under **Sources**, and the downloaded manual under its title. A video link here is only a link. Filled in under **Library card › Links** in the designer. Seen in headless Edge: the designer's fields and card, and the library's preview manual. The library's own cards need the next snapshot.

@@ -276,7 +276,7 @@ git push origin <span data-f="branch"></span></pre></li>
       </div></li>
       <li class="step"><span class="num" aria-hidden="true">3b</span><div class="card">
         <div class="head"><b>Your look</b> <span class="hint">optional</span><span class="tools"><span class="tool t-des">Designer</span></span></div>
-        <p>The Style tab: a faceplate of your own (download the template there), colours, label boxes; the font in the toolbar. The library shows it as the <b>Creator</b> theme.</p>
+        <p>The Style tab: a faceplate of your own (download the template there), colours, label boxes; the font in the toolbar. To replace the whole panel, make <a href="#own-drawing">your own drawing</a>. The library shows your look as the <b>Creator</b> theme.</p>
         <label class="chk"><input type="checkbox" data-c="look"> The preview's Creator theme is how I want it</label>
       </div></li>
       <li class="step"><span class="num" aria-hidden="true">3c</span><div class="card">
@@ -285,13 +285,13 @@ git push origin <span data-f="branch"></span></pre></li>
         <details class="more"><summary>In detail</summary><ol>
           <li><b>Repository kit…</b>: pick <b>Built with</b> and <b>Flashing</b>, then download. The .zip has a folder <code><span data-f="id"></span>-repository-kit/</code> with:
             <ul>
-              <li><code>simple-touch-labels.json</code>, and your faceplate if you made one</li>
+              <li><code>simple-touch-labels.json</code>, and your faceplate or drawing if you made one</li>
               <li><code>docs/<span data-f="id"></span>-controls.png</code>: the control map</li>
               <li><code>README.md</code></li>
               <li><code>community-entry/<span data-f="id"></span>.json</code>: step 2b's file, which stays out of your repository</li>
               <li><code>HOW-TO.txt</code></li>
             </ul></li>
-          <li>Copy the label file, <code>docs/</code> and the faceplate to the root of your clone, keeping the folders. Use the README whole, or copy its control map and table into yours.</li>
+          <li>Copy the label file, <code>docs/</code> and the faceplate or drawing to the root of your clone, keeping the folders. Use the README whole, or copy its control map and table into yours.</li>
           <li>Commit and push:<pre>git add simple-touch-labels.json docs README.md
 git commit -m "Added the Simple Touch label file and control map"
 git push origin <span data-f="branch"></span></pre></li>
@@ -428,6 +428,43 @@ git push origin <span data-f="branch"></span></pre></li>
       <li><b>Buffers:</b> a <code>DSY_SDRAM_BSS</code> buffer gets a fixed place in the 64 MB SDRAM when the firmware is built. SDRAM loses everything at power-off.</li>
       <li><b>Saved settings:</b> written to QSPI at an address the firmware picks. Flashing a plain firmware leaves them in place, so a bootloader firmware comes back with its settings once the bootloader is reinstalled.</li>
     </ul>
+
+    <h2 id="own-drawing">Your own drawing</h2>
+    <p>The panel in your own style: pixel art, a hand drawing, or another layout. You make one SVG and name its layers after the controls. The labels, <b>Play</b> and a connected board then follow your artwork.</p>
+    <h3>Which one to make</h3>
+    <ul>
+      <li><b>Colours:</b> the Synthux or Simplified drawing in other colours. Set them in the designer under <b>Style › Panel and page</b>.</li>
+      <li><b>Faceplate:</b> artwork printed on the panel or the top plate. The designer's own knobs, faders and pads stay. An SVG or an image, under <b>Style › Faceplate</b>.</li>
+      <li><b>Own drawing:</b> everything on the panel is yours, with the controls at their places on the board.</li>
+      <li><b>Own layout:</b> an own drawing with the controls at other places, such as the pads in rows.</li>
+    </ul>
+    <h3>Steps</h3>
+    <ol>
+      <li>In the <a href="editor.html" target="_blank">designer</a>, open <b>Style › Panel and page</b>. Set <b>Drawing</b> to <b>Own</b> and press <b>Download drawing template</b>. The template has every layer in place and already works as a drawing.</li>
+      <li>Open it in Inkscape, Illustrator, Figma or Affinity. Redraw what is in each layer and keep the layer's name. Keep the artboard at 1080 × 1598.24.</li>
+      <li>Export as SVG. In Figma, tick <b>Include "id" attribute</b> in the export options. Turn text into outlines.</li>
+      <li>Press <b>Upload drawing (SVG)</b>. The list under it says which controls were found and which layers are missing.</li>
+      <li>Change the colours per theme with the swatches, if you want to. The SVG itself stays as it is.</li>
+      <li><b>Save file</b> downloads the label file and the drawing. Put the drawing at the path the label file names (<code>img/drawing.svg</code>).</li>
+    </ol>
+    <h3>The layers</h3>
+    <ul>
+      <li><code>BASE</code>: everything that never moves, such as the device, the top plate and the jacks.</li>
+      <li><code>P00</code> to <code>P11</code>: the pads. The artwork is also the area you can press. <code>P00_on</code> is the pad while pressed.</li>
+      <li><code>S30</code> to <code>S35</code>: the knobs. <code>S30_pointer</code> turns with the knob. Draw it pointing up.</li>
+      <li><code>S36</code> and <code>S37</code>: the fader tracks, from the lowest to the highest place of the cap. <code>S36_cap</code> slides along the track. Draw it in the middle.</li>
+      <li><code>S09_S10_left</code>, <code>S09_S10_centre</code>, <code>S09_S10_right</code>: the left switch in each position.</li>
+      <li><code>S07_S08_up</code>, <code>S07_S08_centre</code>, <code>S07_S08_down</code>: the right switch in each position.</li>
+      <li><code>LED</code> and <code>LED_on</code>: the Seed's LED, off and on.</li>
+    </ul>
+    <p>Start with <code>BASE</code> and the pads if you don't want to draw everything. The Simplified drawing fills in the other controls, and Play lights a pad without an <code>_on</code> layer in orange. The exact rules are in the <a href="https://github.com/jonwaterschoot/simple-touch-labels/blob/main/SPEC.md#own-drawing" target="_blank">specification ↗</a>.</p>
+    <h3>Pixel art</h3>
+    <ul>
+      <li><b>As a drawing:</b> make every pixel a square in the SVG, and set <code>shape-rendering="crispEdges"</code> on the <code>&lt;svg&gt;</code> element. It stays sharp at any size. A turned pointer leaves the pixel grid.</li>
+      <li><b>As a faceplate:</b> upload a small PNG and tick <b>Pixel art</b> under its placement. For a PNG up to 400 px wide it is already on.</li>
+    </ul>
+    <h3>Another layout</h3>
+    <p>If a pad, knob, fader or switch is drawn away from its place on the board, every label goes to the middle of its own layer. Draw all the controls you use then: one that is not in the drawing gets no label and can't be played. Faders stay vertical.</p>
 
     <h2 id="readme-minimum">A README for any firmware</h2>
     <p>For anyone sharing Simple Touch firmware, listed here or not. A player with the instrument in front of them looks up one control at a time, so the controls go in a table, in <code>README.md</code> at the root of the repository.</p>

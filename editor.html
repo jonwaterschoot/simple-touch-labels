@@ -166,7 +166,7 @@ function snapshot(forShare){
   const d=cleanData();
   if(d.faceplateRef) delete d.faceplate;                 // example faceplates are fetched again
   else if(forShare) delete d.faceplate;                  // a custom faceplate is too big for a link
-  if(forShare && d.fpDesktop) delete d.fpDesktop.faceplate;
+  if(forShare){ if(d.fpDesktop) delete d.fpDesktop.faceplate; delete d.drawing; }
   return {doc:d, V:{theme:V.theme,layout:V.layout,ref:V.ref,refMode:V.refMode,mode:V.mode},
     UI:{start:UI.start,tab:UI.tab,arrange:UI.arrange,previewW:UI.previewW,partsOn:UI.partsOn,bwPreview:UI.bwPreview,font:UI.font,fontUrl:UI.fontUrl,tableMode:UI.tableMode,exWhat:UI.exWhat,exLook:UI.exLook,kit:UI.kit},
     design};
@@ -186,14 +186,14 @@ function saveNow(){
   clearTimeout(saveTimer); histRecord();
   const s=snapshot(false);
   try{ localStorage.setItem(KEY,JSON.stringify(s)); }
-  catch(e){ try{ delete s.doc.faceplate; if(s.doc.fpDesktop) delete s.doc.fpDesktop.faceplate; localStorage.setItem(KEY,JSON.stringify(s)); flash('Faceplate too big to keep in this browser. Use Save file.'); }catch(e2){} }
+  catch(e){ try{ delete s.doc.faceplate; delete s.doc.drawing; if(s.doc.fpDesktop) delete s.doc.fpDesktop.faceplate; localStorage.setItem(KEY,JSON.stringify(s)); flash('Faceplate or drawing too big to keep in this browser. Use Save file.'); }catch(e2){} }
 }
 /* Undo and redo (Ctrl+Z; Ctrl+Shift+Z or Ctrl+Y): the labels, the style and the font, one step per pause in
-   editing (the autosave's). The faceplate is kept by reference, so steps stay small. */
+   editing (the autosave's). The faceplate and own drawing are kept by reference, so steps stay small. */
 const HIST_MAX=100, hist={past:[], future:[], cur:null};
-function histState(){ const d=cleanData(); delete d.faceplate; if(d.fpDesktop) delete d.fpDesktop.faceplate; return {key:JSON.stringify({d, design, font:UI.font, fontUrl:UI.fontUrl}), fp:doc.faceplate, fpRef:doc.faceplateRef, fpDesk:doc.fpDesktop?.faceplate||''}; }
+function histState(){ const d=cleanData(); delete d.faceplate; delete d.drawing; if(d.fpDesktop) delete d.fpDesktop.faceplate; return {key:JSON.stringify({d, design, font:UI.font, fontUrl:UI.fontUrl}), fp:doc.faceplate, fpRef:doc.faceplateRef, fpDesk:doc.fpDesktop?.faceplate||'', drawing:doc.drawing}; }
 function histRecord(){
-  const s=histState(); if(hist.cur && s.key===hist.cur.key && s.fp===hist.cur.fp && s.fpDesk===hist.cur.fpDesk) return;
+  const s=histState(); if(hist.cur && s.key===hist.cur.key && s.fp===hist.cur.fp && s.fpDesk===hist.cur.fpDesk && s.drawing===hist.cur.drawing) return;
   if(hist.cur){ hist.past.push(hist.cur); if(hist.past.length>HIST_MAX) hist.past.shift(); }
   hist.future=[]; hist.cur=s;
 }
@@ -204,6 +204,7 @@ function histGo(from, to, what){
   const j=JSON.parse(hist.cur.key), path=document.activeElement?.dataset?.path;
   doc=normalise({...j.d, faceplate:hist.cur.fp, faceplateRef:hist.cur.fpRef}); design=mergeDesign(j.design);
   if(doc.fpDesktop?.art==='own') doc.fpDesktop.faceplate=hist.cur.fpDesk;
+  doc.drawing=hist.cur.drawing;
   if(j.font!==UI.font || j.fontUrl!==UI.fontUrl){ UI.font=j.font; UI.fontUrl=j.fontUrl; setLabelFont(UI.font); ensureFontLoaded(UI.font,UI.fontUrl).then(render); }
   closeColour?.(); applyDesign(); applyChrome(); setFaceplate(doc.faceplate, doc.faceplateRef); buildForm(); render();
   if(path) document.querySelector(`[data-path="${path}"]`)?.focus();
@@ -756,7 +757,9 @@ const PCTRL = {
     ['shape','Pad gaps, dark parts'],['mid','Grey parts'],['sw','Switches','line'],['led','LED','line'],['fp','Faceplate art'],['leader','Leader lines'],['ink','Legend text']],
   simple: [['frame','Around the panel','bg'],['bg','Device'],['border','Device border','line'],['top','Top plate'],['strip','Seed window'],['pad','Pads'],['padtop','P0 to P2','pad'],['shape','Pad outlines'],
     ['ctlline','Knob outlines'],['ctl','Knob fill','top'],['mid','Faders'],['jack','Jacks','mid'],['sw','Switches'],['line','Switch and LED outlines'],['led','LED'],['fp','Faceplate art'],['leader','Leader lines'],['ink','Legend text']],
+  own: [['frame','Around the panel','bg'],['leader','Leader lines'],['ink','Legend text']],
 };
+const OWN_HINT='An SVG with its layers named after the controls: P03, P03_on, S30_pointer. The labels, Play and a connected board follow those layers.';
 const BLENDS = ['normal','multiply','screen','overlay','soft-light','hard-light','darken','lighten','color-dodge','color-burn','difference','exclusion','luminosity'];
 const FP_TYPES='.svg,image/svg+xml,.png,image/png,.jpg,.jpeg,image/jpeg,.webp,image/webp,.gif,image/gif,.avif,image/avif';
 /* ‹ › buttons around a select, and the scroll wheel while hovering it, to step through the options.
@@ -805,6 +808,38 @@ function customStyleRow(c){
 const inColumns=()=>el('div',{className:'dhead',innerHTML:'<span></span><span>Phone</span><span>Desktop</span>'});
 const perLayout=(label,cell)=>el('div',{className:'dcol'},el('span',{textContent:label}),...LAYOUTS.map(cell));
 const range=(aria,min,max,get,set,off)=>{ const i=el('input',{type:'range',min,max,step:1,value:get(),title:String(get()),disabled:!!off}); i.setAttribute('aria-label',aria); i.oninput=()=>{ set(+i.value); i.title=i.value; }; return i; };
+/* The own drawing (doc.drawing, core.js): its file, what was found in it, and a swatch per colour in it. The colours are
+   the theme's (panel.own), the drawing is shared by all themes. */
+function ownDrawingControls(pbox, P, changed){
+  const wide=(...kids)=>pbox.append(el('div',{className:'ownd'},...kids));
+  const inp=el('input',{type:'file',accept:'.svg,image/svg+xml',hidden:true}), status=el('span',{className:'hint',textContent: doc.drawing? own.msg||'Drawing loaded.' : 'No drawing yet.'});
+  inp.onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
+    try{
+      const t=await f.text(), had=doc.drawing; if(t.length>MAX_FACEPLATE) throw new Error('it is over 8 MB');
+      sanitizeFaceplate(t); doc.drawing=t; setFaceplate(doc.faceplate, doc.faceplateRef, doc.fpStyle);
+      if(!Object.keys(own.box).length){ doc.drawing=had; setFaceplate(doc.faceplate, doc.faceplateRef, doc.fpStyle); throw new Error('no layer in it is named after a control. Name the layers BASE, P00 to P11 and S30 to S37, or start from the template'); }
+      delete P.own; buildForm(); changed();
+    }catch(err){ status.textContent=`${f.name} was not loaded: ${err.message}.`; } };
+  wide(el('p',{className:'hint',textContent:OWN_HINT}),
+    el('div',{className:'fprow'}, el('button',{type:'button',className:'tight',textContent:'Upload drawing (SVG)',onclick:()=>inp.click()}),
+      el('button',{type:'button',className:'tight',textContent:'Remove',hidden:!doc.drawing,onclick:()=>{ doc.drawing=''; delete P.own; setFaceplate(doc.faceplate, doc.faceplateRef, doc.fpStyle); buildForm(); changed(); }}),
+      el('button',{type:'button',className:'tight',textContent:'Download drawing template',onclick:()=>downloadText('simple-touch-drawing-template.svg', ownTemplateSVG(), 'image/svg+xml')}), inp, status),
+    el('p',{className:'hint',innerHTML:'How to name the layers: <a href="guide.html#own-drawing" target="_blank">Your own drawing ↗</a>'}));
+  if(!own.art) return;
+  const all=TABLE_ORDER.map(id=>SLOT[id]).filter(s=>s.kind!=='jack'), found=all.filter(s=>own.box[s.id]), names=l=>l.map(s=>lab(s)).join(', ');
+  const live=found.filter(s=>OWN_STATES[s.kind].length && !own.states[s.id].length && s.kind!=='switch'), sw=found.filter(s=>s.kind==='switch' && MODE_POS[s.id].some(p=>!own.states[s.id].includes(p)));
+  const none=all.filter(s=>!own.box[s.id] && s.kind!=='led');
+  wide(el('ul',{className:'hint ownfound'},
+    el('li',{textContent:found.length===all.length? 'Found: every control.' : `Found: ${names(found)||'no controls'}.`}),
+    ...(none.length? [el('li',{textContent: own.moved? `Not in the drawing: ${names(none)}. They get no label and can't be played.` : `Not in the drawing: ${names(none)}. The Simplified drawing fills them in.`})] : []),
+    ...(live.length? [el('li',{textContent:`No _on, _pointer or _cap layer: ${names(live)}. Play lights them in orange.`})] : []),
+    ...(sw.length? [el('li',{textContent:`A position layer is missing: ${names(sw)}. Play shows the lever in orange.`})] : []),
+    ...(own.moved? [el('li',{textContent:'Controls have places of their own here, so the labels follow the drawing.'})] : [])));
+  const path=el('input',{value:ownFile(),maxLength:120,spellcheck:false,className:'code'}); path.setAttribute('aria-label','Drawing file in your repository');
+  path.addEventListener('input',()=>{ const v=path.value.trim(), ok=OWN_PATH.test(v); path.classList.toggle('bad',!ok); if(ok){ doc.drawingFile=v; autosave(); } });
+  pbox.append(el('label',{className:'dc'},el('span',{textContent:'File in your repository'}),path,el('span')));
+  for(const c of own.colours) pbox.append(el('label',{className:'dc'},el('span',{textContent:`Drawing ${c}`}),colorInput((P.own||{})[c]||c, `Drawing colour ${c}`, v=>{ (P.own||={})[c]=v; changed(); }),el('span')));
+}
 /* The faceplate's placement: the phone's (and the desktop's, unless it has its own), or the desktop's own */
 function fpPlacement(f, setF, reset){
   const g=el('div',{className:'dgrid'});
@@ -818,6 +853,8 @@ function fpPlacement(f, setF, reset){
   g.append(slider('Move up / down',-1000,1000,1,()=>f.y,v=>setF({y:v})));
   const st=el('input',{type:'checkbox',checked:!!f.stretch}); st.onchange=()=>setF({stretch:st.checked});
   g.append(el('label',{className:'dc'},el('span',{textContent:'Stretch to the panel'}),el('span',{className:'chk'},st,el('small',{textContent:'ignore its own shape'})),el('span')));
+  const px=el('input',{type:'checkbox',checked:!!f.pixel}); px.onchange=()=>setF({pixel:px.checked});
+  g.append(el('label',{className:'dc'},el('span',{textContent:'Pixel art'}),el('span',{className:'chk'},px,el('small',{textContent:'keep an image\'s pixels sharp'})),el('span')));
   form.append(g, el('div',{className:'btns'},el('button',{type:'button',className:'tight',textContent:'Reset placement',onclick:reset})));
 }
 /* The desktop layout's own faceplate (doc.fpDesktop, core.js): the same art placed differently, other art, or none */
@@ -835,7 +872,7 @@ function fpDesktopControls(){
     const status=el('span',{className:'hint',textContent:q.faceplate? fpDeskMsg||'Its own faceplate.' : 'Upload the art for the desktop layout.'});
     inp.onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
       try{
-        if(/^image\/(png|jpeg|webp|gif|avif)$/.test(f.type)){ const r=await imageFaceplate(f); q.faceplate=sanitizeFaceplate(r.svg); q.style={ratio:r.ratio}; setFpDesktop(); fpDeskMsg=r.msg; }
+        if(/^image\/(png|jpeg|webp|gif|avif)$/.test(f.type)){ const r=await imageFaceplate(f); q.faceplate=sanitizeFaceplate(r.svg); q.style=r.style; setFpDesktop(); fpDeskMsg=r.msg; }
         else { q.faceplate=sanitizeFaceplate(await f.text()); q.style={}; setFpDesktop(); }
         buildForm(); render();
       }catch(err){ status.textContent='This faceplate could not be used: '+err.message; } };
@@ -883,7 +920,7 @@ function buildStyle(){
   const fpStatus=el('span',{className:'hint',textContent: doc.faceplate? (doc.faceplateRef? `From the ${EXAMPLES[doc.faceplateRef]?.label||doc.faceplateRef} example.` : fpMsg||'Custom faceplate.') : 'Blank Simple Touch faceplate.'});
   fpInput.onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return;
     try{
-      if(/^image\/(png|jpeg|webp|gif|avif)$/.test(f.type)){ const r=await imageFaceplate(f); setFaceplate(sanitizeFaceplate(r.svg),'',{ratio:r.ratio}); fpMsg=r.msg; }
+      if(/^image\/(png|jpeg|webp|gif|avif)$/.test(f.type)){ const r=await imageFaceplate(f); setFaceplate(sanitizeFaceplate(r.svg),'',r.style); fpMsg=r.msg; }
       else setFaceplate(sanitizeFaceplate(await f.text()),'',{});
       buildForm(); render();
     }catch(err){ fpStatus.textContent='This faceplate could not be used: '+err.message; } };
@@ -899,7 +936,7 @@ function buildStyle(){
     form.append(el('div',{className:'dgrid'},el('label',{className:'dc'},el('span',{textContent:'File in your repository'}),path,el('span'))),
       el('p',{className:'hint',innerHTML:`Save file writes this path into <code>${LABEL_FILE}</code> and downloads the faceplate: an image as the image (.png, .jpg, .webp, .gif or .avif), an SVG as an SVG. Its placement (scale, position, opacity, area) stays in the label file. Put it at that path in your repository, e.g. <code>img/</code> or <code>docs/img/</code>; the Repository kit has it in place.`}));
   }
-  if(doc.faceplate) fpPlacement(fpStyle(), patch=>{ doc.fpStyle={...fpStyle(),...patch}; render(); }, ()=>{ doc.fpStyle={ratio:fpStyle().ratio}; buildForm(); render(); });
+  if(doc.faceplate) fpPlacement(fpStyle(), patch=>{ doc.fpStyle={...fpStyle(),...patch}; render(); }, ()=>{ doc.fpStyle={ratio:fpStyle().ratio, pixel:fpStyle().pixel}; buildForm(); render(); });
   fpDesktopControls();
   const help=el('div',{className:'fphelp'});
   help.innerHTML=`<p><b>Size.</b> A template-made faceplate covers the whole panel: an SVG with the artboard 0 0 1080 1598.24, or an image of 1080 × 1598 px (2160 × 3196 px for print). Any other image keeps its shape and fills the panel width; move, scale or stretch it above. Transparent parts show the panel underneath.</p>
@@ -993,17 +1030,18 @@ function buildStyle(){
   form.append(box);
 
   section('Panel and page',`The drawing and its colours in the ${themeName} theme.`);
-  const pbox=el('div',{className:'dgrid'}), P=theme.panel, simple=P.drawing==='simple';
-  const dseg=el('div',{className:'seg'}); seg(dseg,[['synthux','Synthux drawing'],['simple','Simplified']],v=>(P.drawing||'synthux')===v,v=>{ P.drawing=v; buildForm(); changed(); });
+  const pbox=el('div',{className:'dgrid'}), P=theme.panel, isOwn=P.drawing==='own', simple=drawingOf(V.theme)!=='synthux';
+  const dseg=el('div',{className:'seg'}); seg(dseg,[['synthux','Synthux drawing'],['simple','Simplified'],['own','Own']],v=>(P.drawing||'synthux')===v,v=>{ P.drawing=v; buildForm(); changed(); });
   pbox.append(el('div',{className:'dc'},el('span',{textContent:'Drawing'}),dseg,el('span')));
-  for(const [k,label,fb] of PCTRL[simple?'simple':'synthux']){
+  if(isOwn) ownDrawingControls(pbox, P, changed);
+  for(const [k,label,fb] of drawingOf(V.theme)==='own'? PCTRL.own : PCTRL[simple?'simple':'synthux']){
     const v=P[k]||(fb? P[fb] : '#000000');
     const inp=colorInput(v, label, c=>{ P[k]=c; changed(); });
     pbox.append(el('label',{className:'dc'},el('span',{textContent:label}),inp,el('span')));
   }
   pbox.append(slider('Leader line thickness',0.5,10,0.5,()=>design.leaderW??2.5,v=>{ design.leaderW=v; changed(); }));
   if(!simple) pbox.append(slider('Pad texture',0,100,1,()=>Math.round((P.texop ?? .2)*100),v=>{ P.texop=v/100; changed(); },v=>v+'%'));
-  else pbox.append(el('label',{className:'dc'},el('span',{textContent:'Rounded corners'}),el('span',{className:'chk'},Object.assign(el('input',{type:'checkbox',checked:!!P.round}),{onchange:e=>{ P.round=e.target.checked?1:0; changed(); }})),el('span')));
+  else if(drawingOf(V.theme)==='simple') pbox.append(el('label',{className:'dc'},el('span',{textContent:'Rounded corners'}),el('span',{className:'chk'},Object.assign(el('input',{type:'checkbox',checked:!!P.round}),{onchange:e=>{ P.round=e.target.checked?1:0; changed(); }})),el('span')));
   form.append(pbox);
 
   section('Secondary view');
@@ -1198,14 +1236,16 @@ $('htmlBtn').onclick=()=>{
 /* labels, design and font: the saved file, and the repository's simple-touch-labels.json */
 const customFp=()=>doc.faceplate && !doc.faceplateRef;
 const customFpDesk=()=>doc.fpDesktop?.art==='own' && !!doc.fpDesktop.faceplate;
-/* the faceplate files that go into the repository */
-const fpFiles=()=>[...(customFp()? [{path:fpFile(), data:fpFileData().data}] : []), ...(customFpDesk()? [{path:fpDeskFile(), data:fpFileData(doc.fpDesktop.faceplate,fpDeskFile()).data}] : [])];
+const customDrawing=()=>!!doc.drawing;
+/* the faceplate and drawing files that go into the repository */
+const fpFiles=()=>[...(customFp()? [{path:fpFile(), data:fpFileData().data}] : []), ...(customFpDesk()? [{path:fpDeskFile(), data:fpFileData(doc.fpDesktop.faceplate,fpDeskFile()).data}] : []), ...(customDrawing()? [{path:ownFile(), data:doc.drawing, what:'drawing'}] : [])];
 function downloadFaceplate(desktop){ const f=desktop===true? fpFileData(doc.fpDesktop.faceplate,fpDeskFile()) : fpFileData(); download(f.name, URL.createObjectURL(new Blob([f.data],{type:f.type}))); }
-const labelFileText=()=>{ const out=cleanData(); if(customFp()){ out.faceplate=fpFile(); delete out.faceplateFile; } if(customFpDesk()){ out.fpDesktop.faceplate=fpDeskFile(); delete out.fpDesktop.file; } out.design=design; out.font={family:UI.font,url:UI.fontUrl}; out.view={theme:V.theme,ref:V.ref,refMode:V.refMode}; return JSON.stringify(out,null,2); };
+const labelFileText=()=>{ const out=cleanData(); if(customFp()){ out.faceplate=fpFile(); delete out.faceplateFile; } if(customFpDesk()){ out.fpDesktop.faceplate=fpDeskFile(); delete out.fpDesktop.file; } if(customDrawing()){ out.drawing=ownFile(); delete out.drawingFile; } out.design=design; out.font={family:UI.font,url:UI.fontUrl}; out.view={theme:V.theme,ref:V.ref,refMode:V.refMode}; return JSON.stringify(out,null,2); };
 $('saveBtn').onclick=()=>{
   downloadText(slug()+'.json', labelFileText(), 'application/json');
   if(customFp()) setTimeout(downloadFaceplate, 400);
   if(customFpDesk()) setTimeout(()=>downloadFaceplate(true), 800);
+  if(customDrawing()) setTimeout(()=>downloadText(ownFile().split('/').pop(), doc.drawing, 'image/svg+xml'), 1200);
   if(fpFiles().length) flash(`Saved, with ${fpFiles().map(f=>f.path).join(' and ')}: put ${fpFiles().length>1?'them':'it'} at that path in your repository, beside ${LABEL_FILE} in the root.`);
 };
 $('previewBtn').onclick=()=>{ saveNow(); window.open(`index.html?preview&theme=creator&layout=${V.layout}`, 'stPreview'); };
@@ -1220,7 +1260,7 @@ $('openFile').onchange=async e=>{
     if(d.font&&d.font.family) useFont(d.font.family,d.font.url);
     if(d.view) Object.assign(V,{theme:d.view.theme||V.theme, ref:d.view.ref??V.ref, refMode:d.view.refMode||V.refMode});
     if(hasData){
-      const had=customFp()? {fp:doc.faceplate, file:fpFile()} : null, hadDesk=customFpDesk()? {fp:doc.fpDesktop.faceplate, file:fpDeskFile()} : null;
+      const had=customFp()? {fp:doc.faceplate, file:fpFile()} : null, hadDesk=customFpDesk()? {fp:doc.fpDesktop.faceplate, file:fpDeskFile()} : null, hadOwn=customDrawing()? {svg:doc.drawing, file:ownFile()} : null;
       doc=await resolveFaceplate(normalise(d));
       if(!doc.faceplate && doc.faceplateFile){   // the faceplate is a file: the one open here, or the repository's
         if(had && had.file===doc.faceplateFile) doc.faceplate=had.fp;
@@ -1232,6 +1272,10 @@ $('openFile').onchange=async e=>{
         if(hadDesk && hadDesk.file===qd.file) qd.faceplate=hadDesk.fp;
         else { const svg=await repoFaceplate(doc.firmware.repo, qd.file); if(svg) qd.faceplate=svg;
           else flash(`This file names a desktop faceplate ${qd.file}, which is not in the repository yet. Upload it again under Style.`); }
+      }
+      if(!doc.drawing && doc.drawingFile){
+        doc.drawing= hadOwn?.file===doc.drawingFile? hadOwn.svg : await repoFaceplate(doc.firmware.repo, doc.drawingFile) || '';
+        if(!doc.drawing) flash(`This file names a drawing ${doc.drawingFile}, which is not in the repository yet. Upload it again under Style › Panel and page.`);
       }
       if(qd?.faceplate) qd.faceplate=sanitizeFaceplate(qd.faceplate);
       if(doc.faceplate) doc.faceplate=sanitizeFaceplate(doc.faceplate); setFaceplate(doc.faceplate, doc.faceplateRef); UI.start='';
@@ -1288,11 +1332,11 @@ $('repoForm').onsubmit=async e=>{
   $('repoModal').close(); flash(msg);
 };
 $('shareBtn').onclick=async()=>{
-  const s=snapshot(true), lost=(doc.faceplate&&!doc.faceplateRef)||customFpDesk();
+  const s=snapshot(true), lost=(doc.faceplate&&!doc.faceplateRef)||customFpDesk()||customDrawing();
   const url=new URL(location.href); url.search='?s='+await encodeShareState(s); url.hash='';
   history.replaceState(null,'',url.toString());
   try{ await navigator.clipboard.writeText(url.toString()); $('shareBtn').textContent='Copied link ✓'; }catch(e){ prompt('Copy this link:',url.toString()); }
-  if(lost) flash('The custom faceplate is not part of the link. Use Save file to share it.');
+  if(lost) flash('The custom faceplate or drawing is not part of the link. Use Save file to share it.');
   setTimeout(()=>{ $('shareBtn').textContent='Copy share link'; },2200);
 };
 
@@ -1549,7 +1593,7 @@ function appState(){
 function pagesMD(k){
   const name=oneLine(doc.firmware.name)||'Your firmware', repo=k.ok? `[${repoShort(k.repo)}](${k.repo})` : 'your repository';
   const url=k.url||'https://<you>.github.io/<repository>/', link=k.url? `[${k.url}](${k.url})` : `\`${url}\``;
-  const fp=fpFiles().length? ` and your faceplate at ${fpFiles().map(f=>'`'+f.path+'`').join(' and ')}` : '';
+  const fp=fpFiles().length? ` and your ${fpFiles().map(f=>f.what||'faceplate').filter((x,i,l)=>l.indexOf(x)===i).join(' and ')} at ${fpFiles().map(f=>'`'+f.path+'`').join(' and ')}` : '';
   return [`# ${name} as a web app`,'',
     `This folder is your manual as a page of its own: the drawing in your look, the control table, your notes and README, and Play when your label file approves a browser build. Made with [Simple Touch labels](${SITE}).`,'',
     '## On GitHub Pages','',
@@ -1574,7 +1618,7 @@ function appUpdate(){
   $('appUrl').textContent= k.url? 'it will be at '+k.url : '';
   $('appSteps').innerHTML=md2html(pagesMD(k));
   const files=[['index.html','the page'],['core.js, community.js, play.js, flash.js, ui.css, styles.css','what it runs on, from Simple Touch labels'],['assets/','the panel drawing and icons'],
-    ['vendor/simple-touch-web/','the runtime that plays the browser build'],['vendor/webdfu/, vendor/libdaisy/','the code that writes firmware over USB, and the Daisy bootloader'],[LABEL_FILE,'a copy of your labels'], ...fpFiles().map(f=>[f.path,'your faceplate']),
+    ['vendor/simple-touch-web/','the runtime that plays the browser build'],['vendor/webdfu/, vendor/libdaisy/','the code that writes firmware over USB, and the Daisy bootloader'],[LABEL_FILE,'a copy of your labels'], ...fpFiles().map(f=>[f.path,`your ${f.what||'faceplate'}`]),
     ['HOW-TO-PAGES.md','the steps above'],['LICENSE-simple-touch-labels.txt, .nojekyll','the license, and a note for GitHub Pages']];
   $('appFiles').replaceChildren(...files.map(([f,t])=>el('li',{},el('code',{textContent:f}),' · '+t)));
 }

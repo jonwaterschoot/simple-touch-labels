@@ -195,7 +195,7 @@ function usePalette(mode, th=V.theme){
   T.mods = bw? [p.text,p.text,p.text,p.text] : [p.m1,p.m2,p.m3,p.m4];
   T.padBox=p.padBox||null; T.padText=p.padText||null;   // pads can have their own chip colour
   T.boxOp= bw? 1 : (design.boxOpacity ?? 1);
-  T.theme=th; T.bg=q.frame||q.bg; T.leader=q.leader; T.ink=q.ink;
+  T.theme=th; placeSlots(); T.bg=q.frame||q.bg; T.leader=q.leader; T.ink=q.ink;
   T.panelVars=Object.entries(panelVarMap(th)).map(([k,v])=>`--${k}:${v}`).join(';');
 }
 applyDesign();
@@ -204,7 +204,7 @@ applyDesign();
    DATA
    ============================================================ */
 const FW_FIELDS = ['name','author','version','description','notes'];
-function emptyDoc(){ return {firmware:{name:'',author:'',version:'',description:'',notes:'',repo:'',authorUrl:''}, labels:{},modifiers:[], combos:[], faceplate:'', faceplateRef:'', faceplateFile:'', look:null, customs:[], offsets:{phone:{},desktop:{}}, modTypes:{}, fpStyle:{}, emulator:null, modes:null, device:null, oled:null, fpDesktop:null, fpLabels:null, listing:null}; }
+function emptyDoc(){ return {firmware:{name:'',author:'',version:'',description:'',notes:'',repo:'',authorUrl:''}, labels:{},modifiers:[], combos:[], faceplate:'', faceplateRef:'', faceplateFile:'', drawing:'', drawingFile:'', look:null, customs:[], offsets:{phone:{},desktop:{}}, modTypes:{}, fpStyle:{}, emulator:null, modes:null, device:null, oled:null, fpDesktop:null, fpLabels:null, listing:null}; }
 /* A label file's listing block, for the library's cards: tags, a card image (a file in the repository), lists of
    videos and sounds, and links. A video or sound is {src, text}: src a link or a file in the repository, text an
    optional description. Older files hold one address as a string. A link is {url, text}: up to 4, shown after the
@@ -262,6 +262,9 @@ function normalise(d){
   s.faceplate = d.faceplate||''; s.faceplateRef = d.faceplateRef||'';
   if(FP_PATH.test(s.faceplate)){ s.faceplateFile=s.faceplate; s.faceplate=''; }   // a label file names its faceplate's file
   else if(typeof d.faceplateFile==='string' && FP_PATH.test(d.faceplateFile)) s.faceplateFile=d.faceplateFile;
+  // the own drawing: a path in a label file, the SVG itself in this browser's saved state
+  if(typeof d.drawing==='string'){ if(OWN_PATH.test(d.drawing)) s.drawingFile=d.drawing; else s.drawing=d.drawing; }
+  if(!s.drawingFile && typeof d.drawingFile==='string' && OWN_PATH.test(d.drawingFile)) s.drawingFile=d.drawingFile;
   s.customs = Array.isArray(d.customs)? d.customs.filter(c=>c&&typeof c==='object').map(c=>{ const {style,...o}=structuredClone(c), st=customStyleOf(style); return st? {...o,style:st} : o; }) : [];
   s.offsets = {phone:{...((d.offsets||{}).phone||{})}, desktop:{...((d.offsets||{}).desktop||{})}};
   s.modTypes = {...(d.modTypes||{})};
@@ -284,6 +287,8 @@ function normalise(d){
 /* A faceplate kept as a file in the firmware's repository, at a plain relative path: an SVG, or the image itself
    when the faceplate is an uploaded image (it is wrapped in an SVG here; its placement is in fpStyle either way) */
 const FP_PATH=/^(?!.*\.\.)[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\.(svg|png|jpe?g|webp|gif|avif)$/i;
+const OWN_PATH={test:v=>FP_PATH.test(v) && /\.svg$/i.test(v)}, OWN_DEFAULT_FILE='img/drawing.svg', OWN_COLOURS_MAX=24;
+const ownFile=()=>doc.drawingFile||OWN_DEFAULT_FILE;
 const FP_DEFAULT_FILE='img/faceplate.svg', FP_DESKTOP_FILE='img/faceplate-desktop.svg';
 const FP_IMAGE_EXT={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif'};
 function fpImage(svg=doc.faceplate){   // the image inside an uploaded image's wrapper: {mime, ext, b64}, else null
@@ -306,7 +311,9 @@ function fpFileData(svg=doc.faceplate, path=fpFile()){
 /* A creator's look from a label file (design, font, theme), for the library's Creator theme. Files come from anywhere,
    so only plain values pass: numbers, colours, known words. The font is a Google Fonts family name. */
 const SAFE_COLOUR=/^(#[0-9a-f]{3,8}|rgba?\(\s*[\d.]+%?\s*(,\s*[\d.]+%?\s*){2,3}\)|transparent|none|[a-z]{3,20})$/i;
-const SAFE_WORD={modStyle:['outline','filled','hold','double'], multiMod:['divided','separate'], fx:['none','shadow','glow'], drawing:['synthux','simple'], ui:['light','dark','vis','gold']};
+/* an own drawing's colours (panel.own): each colour in its SVG, in lower case, and what it is shown as */
+const ownColoursOf=o=>Object.fromEntries(Object.entries(o && typeof o==='object'? o : {}).filter(([k,v])=>/^#[0-9a-f]{3,8}$/.test(k) && typeof v==='string' && SAFE_COLOUR.test(v.trim())).slice(0,OWN_COLOURS_MAX).map(([k,v])=>[k,v.trim()]));
+const SAFE_WORD={modStyle:['outline','filled','hold','double'], multiMod:['divided','separate'], fx:['none','shadow','glow'], drawing:['synthux','simple','own'], ui:['light','dark','vis','gold']};
 function safeDesign(d){
   const def=cloneDesign(DESIGN_DEFAULT), out=mergeDesign(d);
   const ok=(k,v,dv)=> SAFE_WORD[k]? SAFE_WORD[k].includes(v)
@@ -320,6 +327,7 @@ function safeDesign(d){
     const o=out.themes[th][part], dflt=def.themes[th][part];
     for(const k of Object.keys(o)){
       const v=o[k];
+      if(k==='own'){ o[k]=ownColoursOf(v); continue; }
       if(SAFE_WORD[k]? SAFE_WORD[k].includes(v) : typeof v==='number'? Number.isFinite(v) && Math.abs(v)<=1000 : typeof v==='string' && SAFE_COLOUR.test(v.trim())) continue;
       if(k in dflt) o[k]=dflt[k]; else delete o[k];
     }
@@ -366,6 +374,7 @@ function safeFpStyle(o){
   if(FP_BLENDS.includes(o.blend)) out.blend=o.blend;
   for(const [k,lo,hi] of [['opacity',0,1],['scale',0.05,20],['x',-5000,5000],['y',-5000,5000],['ratio',0.01,100]]){ const v=n(o[k],lo,hi); if(v!==undefined) out[k]=v; }
   if(typeof o.stretch==='boolean') out.stretch=o.stretch;
+  if(o.pixel===true) out.pixel=true;
   return out;
 }
 /* The desktop layout's own faceplate: art 'same' (the phone's art), 'own' or 'none' (the blank panel), each with its own
@@ -402,6 +411,8 @@ function cleanData(){
   if(doc.faceplate && !doc.faceplateRef && doc.faceplateFile) out.faceplateFile=doc.faceplateFile;
   if(doc.faceplateRef) out.faceplateRef=doc.faceplateRef;
   if(doc.faceplate && Object.keys(doc.fpStyle||{}).length) out.fpStyle=doc.fpStyle;
+  if(doc.drawing) out.drawing=doc.drawing;
+  if(doc.drawing && doc.drawingFile) out.drawingFile=doc.drawingFile;
   if(doc.customs.length) out.customs=doc.customs;
   const mt=Object.fromEntries(mods().filter(isToggle).map(m=>[m,'toggle'])); if(Object.keys(mt).length) out.modTypes=mt;
   if(Object.keys(doc.offsets.phone).length||Object.keys(doc.offsets.desktop).length) out.offsets=doc.offsets;
@@ -817,11 +828,117 @@ let clipSeq=0;
 /* The drawing: background, panel art, faceplate. Kept apart from the labels so the
    PNG export can turn it into a single image. */
 function artSVG(x0,y0,x1,y1){
-  const id='pc'+(++clipSeq), q=design.themes[T.theme].panel, simple=q.drawing==='simple';
+  const id='pc'+(++clipSeq), q=design.themes[T.theme].panel, simple=drawingOf()==='simple';
+  if(drawingOf()==='own') return ownSVG(id,q,x0,y0,x1,y1);
   const parts= simple? simpleArt(q) : {base:'<use href="#panelBase" xlink:href="#panelBase"/>', ctl:'<use href="#panelCtl" xlink:href="#panelCtl"/>'};
   return `<rect x="${(x0-2).toFixed(1)}" y="${(y0-2).toFixed(1)}" width="${(x1-x0+4).toFixed(1)}" height="${(y1-y0+4).toFixed(1)}" fill="${T.bg}"/>`
     +`<clipPath id="${id}"><rect x="${DEVICE.x}" y="${DEVICE.y}" width="${DEVICE.w}" height="${DEVICE.h}" rx="${simple?0:DEVICE.r}"/></clipPath>`
     +`<g clip-path="url(#${id})">${parts.base}${fpUse()}${parts.ctl}</g>`;
+}
+/* ============================================================
+   OWN DRAWING (doc.drawing, panel.drawing 'own'): an SVG whose layers or groups are named after the controls.
+   BASE, P00 to P11, S30 to S37, S09_S10, S07_S08, IN, OUT, LED. A state is a part of its own: P00_on, LED_on,
+   S30_pointer (turns), S36_cap (slides), S09_S10_left. States other than _pointer, _cap and _centre stay hidden
+   until the control is used (play.js).
+   ============================================================ */
+const OWN_STATES={pad:['on'], mod:['on'], led:['on'], knob:['pointer'], fader:['cap'], jack:[], switch:['left','right','up','down','centre']};
+const OWN_HIDDEN=['on','left','right','up','down'];
+/* A layer's name as {id, state}, or null. Illustrator writes _ as _x5F_, Inkscape keeps the name in its own attribute.
+   P3, pad-p3 and knob-s30 are read as P03 and S30. */
+function ownName(n){
+  for(const a of ['inkscape:label','data-name','id']){
+    const t=(n.getAttribute(a)||'').trim().replace(/_x5F_/gi,'_').replace(/[\s-]+/g,'_').replace(/^(pad|knob|fader|switch)_/i,'').toLowerCase();
+    if(t==='base') return {id:'BASE', state:''};
+    const m=/^(p\d{1,2}|s3[0-7]|s09_s10|s07_s08|in|out|led)(?:_([a-z]+))?$/.exec(t); if(!m) continue;
+    const id=m[1].toUpperCase().replace(/^P(\d)$/,'P0$1'), state=m[2]==='center'? 'centre' : m[2]||'';
+    if(SLOT[id] && (!state || OWN_STATES[SLOT[id].kind].includes(state))) return {id, state};
+  }
+  return null;
+}
+const own={art:'', box:{}, states:{}, colours:[], moved:false, msg:''};   // the drawing as read: its markup, each part's box in panel units, its states
+const OWN_FILL=/((?:fill|stroke|stop-color)\s*(?:=\s*["']|:\s*))(#[0-9a-f]{3,8})\b/gi;
+function setOwnDrawing(){
+  Object.assign(own,{art:'', box:{}, states:{}, colours:[], moved:false, msg:''});
+  if(!doc.drawing) return;
+  const NS='http://www.w3.org/2000/svg', svg=new DOMParser().parseFromString(sanitizeFaceplate(doc.drawing),'image/svg+xml').documentElement;
+  // names first: an id is changed below, so a drawing's own references (gradients, clip paths) keep working beside the page's ids
+  // a drawing program's own elements and attributes (Inkscape's, Sodipodi's) would break the exported SVG: their prefixes are not declared there
+  const parts=[];
+  svg.querySelectorAll('*').forEach(n=>{ if(n.namespaceURI!==NS || n.localName==='metadata') n.remove(); });
+  svg.querySelectorAll('g,path,rect,circle,ellipse,polygon,polyline,line,use,image,text,svg').forEach(n=>{ const p=n.closest('defs,clipPath,mask,symbol')? null : ownName(n); if(!p) return;
+    if(parts.some(q=>q.id===p.id && q.state===p.state)) return;
+    parts.push({n,...p}); n.setAttribute('data-part',p.id); if(p.state) n.setAttribute('data-state',p.state);
+    // a layer switched off in the drawing program still counts
+    n.removeAttribute('display'); if(n.style) n.style.removeProperty('display'); if(n.getAttribute('style')==='') n.removeAttribute('style'); });
+  svg.querySelectorAll('*').forEach(n=>{ for(const a of [...n.attributes]) if(a.name.includes(':') && !/^(xlink|xml):/.test(a.name)) n.removeAttribute(a.name); });
+  const vb=(svg.getAttribute('viewBox')||'').trim().split(/[\s,]+/).map(Number), size=['width','height'].map(a=>parseFloat(svg.getAttribute(a)));
+  const box= vb.length===4 && vb.every(Number.isFinite) && vb[2]>0 && vb[3]>0? vb : size.every(v=>v>0)? [0,0,...size] : PANEL_VB;
+  const crisp=svg.getAttribute('shape-rendering')==='crispEdges';
+  let inner=[...svg.childNodes].filter(n=>n.nodeType===1).map(n=>new XMLSerializer().serializeToString(n)).join('').replace(/ xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g,'');
+  inner=inner.replace(/\bid="([^"]+)"/g,'id="own-$1"').replace(/url\((['"]?)#([^'")]+)\1\)/g,'url(#own-$2)').replace(/href="#([^"]+)"/g,'href="#own-$1"');
+  const art=`<svg x="0" y="0" width="${ARTBOARD.w}" height="${ARTBOARD.h}" viewBox="${box.join(' ')}"${crisp?' shape-rendering="crispEdges"':''}>${inner}</svg>`;
+  // measured in the page, at the artboard's own size: a part's box, in panel units
+  const m=document.createElementNS(NS,'svg'); m.setAttribute('viewBox',PANEL_VB.join(' ')); m.setAttribute('width',ARTBOARD.w); m.setAttribute('height',ARTBOARD.h);
+  m.style.cssText='position:absolute;left:-9999px;top:0;visibility:hidden'; m.innerHTML=art; document.body.append(m);
+  const back=m.getScreenCTM().inverse(), found={};
+  m.querySelectorAll('[data-part]').forEach(n=>{ const b=n.getBBox(), t=back.multiply(n.getScreenCTM()); if(!b.width && !b.height) return;
+    const c=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],[b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(t));
+    const x=Math.min(...c.map(p=>p.x)), y=Math.min(...c.map(p=>p.y)), r={x, y, w:Math.max(...c.map(p=>p.x))-x, h:Math.max(...c.map(p=>p.y))-y};
+    (found[n.dataset.part]||={})[n.dataset.state||'']=r; });
+  m.querySelectorAll('[data-state]').forEach(n=>{ if(OWN_HIDDEN.includes(n.dataset.state)) n.setAttribute('display','none'); });
+  own.art=m.innerHTML; m.remove();
+  for(const [id,by] of Object.entries(found)){
+    if(!by[''] && SLOT[id]?.kind!=='switch') continue;   // a state without its control: only a switch may be drawn as its positions alone
+    own.states[id]=Object.keys(by).filter(Boolean);
+    const l=by['']? [by['']] : Object.values(by), x=Math.min(...l.map(b=>b.x)), y=Math.min(...l.map(b=>b.y));   // a switch may have only its positions
+    own.box[id]={x, y, w:Math.max(...l.map(b=>b.x+b.w))-x, h:Math.max(...l.map(b=>b.y+b.h))-y};
+  }
+  // controls drawn somewhere else than on the board: labels and Play follow the drawing then
+  own.moved=SLOTS.some(s=>{ const b=own.box[s.id], h=SLOT_HOME[s.id]; return b && !['led','jack'].includes(s.kind) && (h.x<b.x || h.x>b.x+b.w || h.y<b.y || h.y>b.y+b.h); });
+  own.colours=[...new Set([...own.art.matchAll(OWN_FILL)].map(x=>x[2].toLowerCase()))].slice(0,OWN_COLOURS_MAX);
+  const off=box.some((v,i)=>Math.abs(v-PANEL_VB[i])>=0.5);
+  own.msg= off? `Artboard is ${box.join(' ')}, not 0 0 1080 1598.24. It is fitted inside the panel, so check the alignment.` : '';
+}
+/* the drawing a theme shows: 'own' without a drawing falls back to the theme's usual one */
+const drawingOf=(th=T.theme)=>{ const d=design.themes[th].panel.drawing||'synthux'; return d!=='own'? d : own.art? 'own' : THEME_DEFAULT[th].panel.drawing||'synthux'; };
+/* Slots move with an own drawing that has its own layout, and go home for every other drawing. gone: not in that layout. */
+const SLOT_HOME=Object.fromEntries(SLOTS.map(s=>[s.id,{x:s.x, y:s.y, minTop:s.minTop, lockX:s.lockX}]));
+function placeSlots(){
+  const moved=drawingOf()==='own' && own.moved;
+  for(const s of SLOTS){ const b=moved && own.box[s.id];
+    Object.assign(s, SLOT_HOME[s.id], {gone:moved && !b, r:0}, b? {x:b.x+b.w/2, y:b.y+b.h/2, minTop:undefined, lockX:false, r:s.kind==='knob'? b.h/2 : 0} : {}); }
+}
+const knobR=s=>s.r||KNOB_R;
+const movedBox=s=> drawingOf()==='own' && own.moved? own.box[s.id] : null;
+/* the controls an own drawing leaves out: on the board's own places the Simplified drawing fills them in */
+const ownMissing=()=>SLOTS.filter(s=>!own.box[s.id] && !['jack','led'].includes(s.kind)).map(s=>s.id);
+function ownSVG(id,q,x0,y0,x1,y1){
+  const map=ownColoursOf(q.own), each= own.moved? null : simpleArt({...THEME_DEFAULT.dark.panel, ...q}).each;
+  return `<rect x="${(x0-2).toFixed(1)}" y="${(y0-2).toFixed(1)}" width="${(x1-x0+4).toFixed(1)}" height="${(y1-y0+4).toFixed(1)}" fill="${T.bg}"/>`
+    +`<clipPath id="${id}"><rect x="${DEVICE.x}" y="${DEVICE.y}" width="${DEVICE.w}" height="${DEVICE.h}"/></clipPath>`
+    +`<g clip-path="url(#${id})" data-own="">${own.art.replace(OWN_FILL,(m,a,c)=>a+(map[c.toLowerCase()]||c))}${each? ownMissing().map(i=>each[i]).join('') : ''}</g>`;
+}
+/* The own drawing's template: every part in place, named, in the Simplified drawing's shapes. It is a working drawing as it is. */
+function ownTemplateSVG(th=V.theme){
+  const d=design.themes[th].panel, q={...THEME_DEFAULT.dark.panel, ...(d.drawing==='simple'? d : {})}, keep=drawingOf()==='own' && own.moved;
+  if(keep) for(const s of SLOTS) Object.assign(s, SLOT_HOME[s.id]);   // the board's own places
+  const a=simpleArt(q), ON='#ffd23f', hide=' style="display:none"', lit=t=>t.replace(/fill="[^"]*"/,`fill="${ON}"`);
+  const L=(id,body,x='')=>`<g id="${id}" inkscape:groupmode="layer" inkscape:label="${id}"${x}>${body}</g>`;
+  const out=[L('BASE',a.device+a.top+a.each.IN+a.each.OUT+a.usb)];
+  for(const s of SLOTS){ const e=a.each[s.id];
+    if(s.kind==='pad'||s.kind==='mod'||s.kind==='led') out.push(L(s.id,e), L(s.id+'_on',lit(e),hide));
+    else if(s.kind==='knob') out.push(L(s.id,e), L(s.id+'_pointer',`<rect x="${(s.x-3).toFixed(1)}" y="${(s.y-34).toFixed(1)}" width="6" height="22" fill="${q.ctlline}"/>`));
+    else if(s.kind==='fader') out.push(L(s.id,e), L(s.id+'_cap',`<rect x="${(s.x-27).toFixed(1)}" y="${(s.y-12).toFixed(1)}" width="54" height="24" fill="${q.ctlline}"/>`));
+    else if(s.kind==='switch'){ const left=s.id==='S09_S10', turn=left? -4 : 25;
+      out.push(L(s.id,e));
+      (left? ['left','centre','right'] : ['up','centre','down']).forEach((p,i)=>{ const k=(i-1)*30; out.push(L(`${s.id}_${p}`,`<rect x="${(s.x-13+(left?k:0)).toFixed(1)}" y="${(s.y-13+(left?0:k)).toFixed(1)}" width="26" height="26" transform="rotate(${turn} ${s.x} ${s.y})" fill="${q.ctlline}"/>`, i===1? '' : hide)); }); }
+  }
+  if(keep) placeSlots();
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${ARTBOARD.w}" height="${ARTBOARD.h}" viewBox="${PANEL_VB.join(' ')}">
+<!-- Simple Touch own drawing. Redraw each layer and keep its name. Layers ending in _on, _left, _right, _up and _down are hidden until the control is used. -->
+${out.join('\n')}
+</svg>`;
 }
 /* The simplified drawing (Light / Dark / Visualiser in the label editor), in panel units.
    Pads come from the label editor's 825 × 1277 sketch, fitted to the device outline; the controls
@@ -844,20 +961,20 @@ function simpleArt(q){
   let top=`<rect x="${f(X(.008))}" y="${f(Y(.061))}" width="${f(.986*D.w)}" height="${f(.534*D.h)}" rx="${r}" fill="${fill(q.top)}"/>`;
   { const x0=X(.47), y0=Y(.061), w=.524*D.w, h=.19*D.h;   // Seed window, the slanted light area top right
     top+=`<polygon points="${f(x0+.4*w)},${f(y0)} ${f(x0+w)},${f(y0)} ${f(x0+w)},${f(y0+h)} ${f(x0+.3*w)},${f(y0+h)} ${f(x0)},${f(y0)}" fill="${fill(q.strip)}"/>`; }
-  const pads=`<g stroke="${padLine}" stroke-width="${pw}" stroke-linejoin="round">`
-    + SIMPLE_PADS.top.map(p=>`<polygon points="${pts(p)}" fill="${pad}"/>`).join('')
-    + SIMPLE_PADS.row.map(p=>`<polygon points="${pts(p)}" fill="${padTop}"/>`).join('')
-    + SIMPLE_PADS.play.map(p=>`<polygon points="${pts(p)}" fill="${pad}"/>`).join('') + '</g>';
-  let ctl='';
-  for(const id of ['IN','OUT']){ const s=SLOT[id]; ctl+=`<circle cx="${s.x}" cy="${s.y}" r="31" fill="${fill(q.jack||q.mid)}"/>`; }
-  for(const id of ['S36','S37']){ const s=SLOT[id]; ctl+=`<rect x="${f(s.x-16)}" y="601" width="32" height="277" rx="${q.round?16:0}" fill="${fill(q.mid)}"/>`; }
-  for(const s of SLOTS.filter(s=>s.kind==='knob')) ctl+=`<circle cx="${s.x}" cy="${s.y}" r="${f(38-lw/2)}" fill="${fill(q.ctl)}" stroke="${q.ctlline||'#f3f2f2'}" stroke-width="${lw}"/>`;
+  // each control's own shapes, by id, for the parts an own drawing leaves out and its template
+  const each={}, line=`stroke="${padLine}" stroke-width="${pw}" stroke-linejoin="round"`, padEl=(list,c,i0)=>list.forEach((p,i)=>{ each['P'+String(i0+i).padStart(2,'0')]=`<polygon points="${pts(p)}" fill="${c}" ${line}/>`; });
+  padEl(SIMPLE_PADS.top,pad,10); padEl(SIMPLE_PADS.row,padTop,0); padEl(SIMPLE_PADS.play,pad,3);
+  const pads=[10,11,0,1,2,3,4,5,6,7,8,9].map(i=>each['P'+String(i).padStart(2,'0')]).join('');
+  for(const id of ['IN','OUT']){ const s=SLOT[id]; each[id]=`<circle cx="${s.x}" cy="${s.y}" r="31" fill="${fill(q.jack||q.mid)}"/>`; }
+  for(const id of ['S36','S37']){ const s=SLOT[id]; each[id]=`<rect x="${f(s.x-16)}" y="601" width="32" height="277" rx="${q.round?16:0}" fill="${fill(q.mid)}"/>`; }
+  for(const s of SLOTS.filter(s=>s.kind==='knob')) each[s.id]=`<circle cx="${s.x}" cy="${s.y}" r="${f(38-lw/2)}" fill="${fill(q.ctl)}" stroke="${q.ctlline||'#f3f2f2'}" stroke-width="${lw}"/>`;
   { const a=SLOT.S09_S10, b=SLOT.S07_S08;
-    ctl+=`<rect x="${f(a.x-49)}" y="${f(a.y-18.5)}" width="98" height="37" transform="rotate(-4 ${a.x} ${a.y})" fill="${fill(q.sw)}" stroke="${swl}" stroke-width="4.4"/>`;
-    ctl+=`<rect x="${f(b.x-20)}" y="${f(b.y-47)}" width="40" height="94" transform="rotate(25 ${b.x} ${b.y})" fill="${fill(q.sw)}" stroke="${swl}" stroke-width="4.4"/>`; }
-  ctl+=`<rect x="${USB_RECT[0]+2}" y="${USB_RECT[1]+2}" width="${USB_RECT[2]-4}" height="${USB_RECT[3]-4}" fill="${fill(q.jack||q.mid)}"/>`;   // the Seed's USB port
-  { const l=SLOT.LED; ctl+=`<rect x="${l.x-12}" y="${l.y-8}" width="24" height="16" fill="${fill(q.led)}" stroke="${swl}" stroke-width="${q.round?2.2:4.4}"/>`; }
-  return {base:device+top+pads, ctl, device, top, pads};
+    each.S09_S10=`<rect x="${f(a.x-49)}" y="${f(a.y-18.5)}" width="98" height="37" transform="rotate(-4 ${a.x} ${a.y})" fill="${fill(q.sw)}" stroke="${swl}" stroke-width="4.4"/>`;
+    each.S07_S08=`<rect x="${f(b.x-20)}" y="${f(b.y-47)}" width="40" height="94" transform="rotate(25 ${b.x} ${b.y})" fill="${fill(q.sw)}" stroke="${swl}" stroke-width="4.4"/>`; }
+  const usb=`<rect x="${USB_RECT[0]+2}" y="${USB_RECT[1]+2}" width="${USB_RECT[2]-4}" height="${USB_RECT[3]-4}" fill="${fill(q.jack||q.mid)}"/>`;   // the Seed's USB port
+  { const l=SLOT.LED; each.LED=`<rect x="${l.x-12}" y="${l.y-8}" width="24" height="16" fill="${fill(q.led)}" stroke="${swl}" stroke-width="${q.round?2.2:4.4}"/>`; }
+  const ctl=['IN','OUT','S36','S37',...SLOTS.filter(s=>s.kind==='knob').map(s=>s.id),'S09_S10','S07_S08'].map(id=>each[id]).join('')+usb+each.LED;
+  return {base:device+top+pads, ctl, device, top, pads, each, usb};
 }
 const boxG=(key,inner)=>`<g data-key="${escAttr(key)}">${inner}</g>`;
 const userOffset=(layout,id)=>((doc.offsets||{})[layout]||{})[id];
@@ -877,7 +994,7 @@ const namesOn=mode=>design.names[mode].place==='drawing';
 const nameOf=id=>REF_SETS[V.ref||design.nameSet]?.names[id]?.[0]||'';
 function nameSpot(s,mode,sz,box){
   if(s.kind==='knob') return {x:s.x, y:s.y};
-  if(s.kind==='fader') return {x:s.x, y:601-sz*0.9};
+  if(s.kind==='fader') return {x:s.x, y:(movedBox(s)?.y ?? 601)-sz*0.9};
   if(mode==='phone' && box) return {x:box.x+box.w/2, y:box.y-sz*0.75};   // a label box covers the control
   if(s.kind==='jack') return {x:s.x, y:s.y+35+sz*0.8};
   if(s.kind==='switch') return {x:s.x, y:s.y-(s.id==='S07_S08'? 47 : 19)-sz*0.8};
@@ -887,7 +1004,7 @@ function nameSpot(s,mode,sz,box){
 function namesSVG(mode, boxOf){
   if(curPart!=='main' || !namesOn(mode)) return '';
   const n=design.names[mode], sz=T.size3, f=v=>v.toFixed(1);
-  return SLOTS.map(s=>{ const t=nameOf(s.id); if(!t || isOff(s.id)) return '';
+  return SLOTS.map(s=>{ const t=nameOf(s.id); if(!t || s.gone || isOff(s.id)) return '';
     const p=nameSpot(s,mode,sz,boxOf&&boxOf(s.id)), d=userOffset(mode,'n:'+s.id)||{x:0,y:0}, cx=p.x+n.x+d.x, cy=p.y+n.y+d.y, r=rotOf(mode,'n:'+s.id);
     return boxG('n:'+s.id,`<text x="${f(cx)}" y="${f(cy+sz*0.35)}"${r?` transform="rotate(${r} ${f(cx)} ${f(cy)})"`:''} font-size="${sz}"${fontAttrs(sectionFont('names'))} text-anchor="middle" fill="${T.ink}" stroke="${T.bg}" stroke-width="${f(Math.max(2,sz*0.25))}" stroke-linejoin="round" paint-order="stroke">${esc(capsT(t))}</text>`); }).join('');
 }
@@ -911,8 +1028,8 @@ function fpLabelsSVG(mode){
   if(!fplOn(mode) && !(fplForce && doc.fpLabels?.on)) return '';
   const sz=doc.fpLabels[mode].size, q=design.themes[T.theme].panel, f=v=>v.toFixed(1);
   // on the simplified drawing the pads and the Seed window are light where the top plate is dark
-  const ink=s=>T.fpl || (q.drawing==='simple' && !['knob','fader','jack'].includes(s.kind)? q.shape : q.fp) || T.ink;
-  return SLOTS.map(s=>{ const t=fplText(s.id); if(!t) return '';
+  const ink=s=>T.fpl || (drawingOf()==='simple' && !['knob','fader','jack'].includes(s.kind)? q.shape : q.fp) || T.ink;
+  return SLOTS.map(s=>{ const t=fplText(s.id); if(!t || s.gone) return '';
     const key='f:'+s.id, p=fplSpot(s,mode,sz), d=userOffset(mode,key)||{x:0,y:0}, cx=p.x+d.x, cy=p.y+d.y, r=rotOf(mode,key);
     return boxG(key,`<text x="${f(cx)}" y="${f(cy+sz*0.35)}"${r?` transform="rotate(${r} ${f(cx)} ${f(cy)})"`:''} font-size="${sz}"${fontAttrs(sectionFont('faceplate'))} text-anchor="middle" fill="${ink(s)}">${esc(capsT(t))}</text>`); }).join('');
 }
@@ -926,11 +1043,11 @@ function fpLabelsSVG(mode){
 function layoutPhone(){
   const items=[];
   for(const s of SLOTS){
-    if(fplHidesBox('phone',s.id)) continue;
+    if(s.gone || fplHidesBox('phone',s.id)) continue;
     const lines=slotLines(s); if(!lines.length) continue;
     // knobs: the box hangs just below the knob and is never pushed up onto it;
     // faders: the box sits on the fader's centre, between the two rows of knob labels
-    const t=turnedSize(lines,'phone',s.id), {h}=t, below=s.kind==='knob'? s.y+KNOB_R+T.gap : null;
+    const t=turnedSize(lines,'phone',s.id), {h}=t, below=s.kind==='knob'? s.y+knobR(s)+T.gap : null;
     const ay= below!=null? below+h/2 : (s.ly??s.y);
     items.push({s,lines,...t,ax:s.x,ay,cx:s.x,cy:ay,lock:!!s.lockX,minCy:below!=null? ay : s.minTop!=null?s.minTop+h/2:-Infinity});
   }
@@ -1019,18 +1136,20 @@ function buildDesktop(forExport,th=V.theme,pt=part,frame){
   const gap=Math.max(T.gap,12);
   const side={L:[],R:[]}, topRow=[];
   for(const s of SLOTS){
+    if(s.gone) continue;
     if(fplHidesBox('desktop',s.id)) continue;
     const lines=slotLines(s,'desktop'); if(!lines.length) continue;
     const o={s,lines,...turnedSize(lines,'desktop',s.id)};
     if(s.id==='P10'||s.id==='P11') topRow.push(o); else side[s.x<540?'L':'R'].push(o);
   }
 
+  const obstaclesNow=()=> SLOTS.some(movedBox)? Object.fromEntries(SLOTS.filter(s=>movedBox(s) && !['pad','mod'].includes(s.kind)).map(s=>{ const b=movedBox(s); return [s.id,[b.x,b.y,b.x+b.w,b.y+b.h]]; })) : OBSTACLES;
   // where may this label's leader run? returns sorted free y-intervals for the box centre
   function freeY(o,k){
     const s=o.s, m=OB_MARGIN;
     let lo=PANEL_BOX.y+o.h/2, hi=PANEL_BOX.y+PANEL_BOX.h-o.h/2;
     const blocked=[];
-    for(const [id,b] of Object.entries(OBSTACLES)){
+    for(const [id,b] of Object.entries(obstaclesNow())){
       if(id===s.id) continue;
       const [x0,y0,x1,y1]=b;
       // vertical part runs along the control's x
@@ -1105,8 +1224,8 @@ function buildDesktop(forExport,th=V.theme,pt=part,frame){
   // a knob with its name inside: the leader starts at the rim
   const named=namesSVG('desktop');
   const rim=(o,k)=>{ const a=path(o,k), s=o.s, dy=o.cy-s.y; if(!named || s.kind!=='knob' || !nameOf(s.id)) return a;
-    if(Math.abs(dy)>=KNOB_R) a[0]=[s.x, s.y+Math.sign(dy)*KNOB_R];
-    else { const x=s.x+(k==='L'?-1:1)*Math.sqrt(KNOB_R*KNOB_R-dy*dy); a[0]=a[1]=[x,o.cy]; }
+    if(Math.abs(dy)>=knobR(s)) a[0]=[s.x, s.y+Math.sign(dy)*knobR(s)];
+    else { const x=s.x+(k==='L'?-1:1)*Math.sqrt(knobR(s)**2-dy*dy); a[0]=a[1]=[x,o.cy]; }
     return a; };
   let lines='',boxes='';
   const lw=design.leaderW??2.5, dot=s=>`<circle cx="${s.x}" cy="${s.y}" r="${Math.max(4,lw*2.8).toFixed(1)}" fill="${T.leader}"/>`;
@@ -1182,7 +1301,7 @@ async function loadPanelArt(){
 const PANEL_VB=[0,0,1080,1598.24];
 /* Faceplate placement (doc.fpStyle): area 'panel' | 'top' (clipped to the top plate), blend mode, opacity,
    and for artwork that isn't made on the template: scale, x, y (panel units) and stretch to the panel. */
-const FP_DEFAULT = { area:'panel', blend:'normal', opacity:1, scale:1, x:0, y:0, stretch:false, ratio:null };
+const FP_DEFAULT = { area:'panel', blend:'normal', opacity:1, scale:1, x:0, y:0, stretch:false, ratio:null, pixel:false };   // pixel: an image's pixels stay sharp squares
 const fpStyle = () => ({...FP_DEFAULT, ...(doc.fpStyle||{})});
 function fpTransform(f){
   const cx=ARTBOARD.w/2, cy=ARTBOARD.h/2, h=f.ratio? ARTBOARD.w/f.ratio : ARTBOARD.h, sy=f.stretch? ARTBOARD.h/h : 1;
@@ -1206,8 +1325,8 @@ function fpOf(layout){
   return id? {id, style:{...FP_DEFAULT, ...q.style}} : null;
 }
 const fpUse=()=>{ const u=fpOf(T.layout); if(!u) return ''; const f=u.style, tr=fpTransform(f);
-  const st=[f.opacity<1?`opacity:${f.opacity}`:'', f.blend!=='normal'?`mix-blend-mode:${f.blend}`:''].filter(Boolean).join(';');
-  const simple= design.themes[T.theme].panel.drawing==='simple', top= simple? 'fpTopSimple' : 'fpTop';
+  const st=[f.opacity<1?`opacity:${f.opacity}`:'', f.blend!=='normal'?`mix-blend-mode:${f.blend}`:'', f.pixel?'image-rendering:pixelated':''].filter(Boolean).join(';');
+  const simple= drawingOf()==='simple', top= simple? 'fpTopSimple' : 'fpTop';
   return `<g${st?` style="${st}"`:''}${f.area==='top'?` clip-path="url(#${top})"`:''} mask="url(#fpHoles${simple?'Simple':''})"><use href="#${u.id}" xlink:href="#${u.id}"${tr?` transform="${tr}"`:''}/></g>`; };
 function sanitizeFaceplate(text){
   const d=new DOMParser().parseFromString(text,'image/svg+xml');
@@ -1258,6 +1377,7 @@ function setFaceplate(clean, ref='', style=null){
   if(!doc.faceplate) fpMsg='';
   document.getElementById('faceplateArt').innerHTML = fpMarkup;
   setFpDesktop();
+  try{ setOwnDrawing(); }catch(e){ own.art=''; own.msg='The drawing could not be read: '+e.message+'.'; }
 }
 /* the desktop layout's own art, put where the drawing can use it (every load goes through setFaceplate) */
 function setFpDesktop(){
@@ -1276,7 +1396,7 @@ const svgDataURL=s=>'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponen
 
 /* An image faceplate (PNG / JPG / WebP / GIF / AVIF) is wrapped in an SVG on the panel's artboard, so it is stored,
    saved and opened exactly like an SVG faceplate. Large images are scaled down to 2× the artboard, except GIFs: the canvas would keep only their first frame. */
-const ARTBOARD={w:1080, h:1598.24};
+const ARTBOARD={w:1080, h:1598.24}, PIXEL_ART_MAX=400;   // an uploaded image up to this many pixels wide starts with Pixel art on
 async function imageFaceplate(file){
   const url=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(r.error); r.readAsDataURL(file); });
   const img=new Image(); img.src=url; await img.decode();
@@ -1286,7 +1406,8 @@ async function imageFaceplate(file){
     c.getContext('2d').drawImage(img,0,0,c.width,c.height); src=c.toDataURL(file.type==='image/jpeg'?'image/jpeg':'image/png',.9); }
   const off=Math.abs((w/h)/(ARTBOARD.w/ARTBOARD.h)-1)>0.01;
   const ih=ARTBOARD.w*h/w;
-  return { ratio:w/h, svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ARTBOARD.w} ${ARTBOARD.h}"><image href="${src}" x="0" y="${((ARTBOARD.h-ih)/2).toFixed(2)}" width="${ARTBOARD.w}" height="${ih.toFixed(2)}" preserveAspectRatio="none"/></svg>`,
+  const pixel= w<=PIXEL_ART_MAX && file.type!=='image/jpeg';
+  return { ratio:w/h, style:{ratio:w/h, ...(pixel?{pixel}:{})}, svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ARTBOARD.w} ${ARTBOARD.h}"><image href="${src}" x="0" y="${((ARTBOARD.h-ih)/2).toFixed(2)}" width="${ARTBOARD.w}" height="${ih.toFixed(2)}" preserveAspectRatio="none"/></svg>`,
     msg: off? `Image loaded (${w} × ${h}). It keeps its shape and fills the panel width; move, scale or stretch it below.` : `Image loaded (${w} × ${h}).` };
 }
 /* Faceplate template, on the same artboard, in the selected theme's drawing and colours.
@@ -1943,7 +2064,7 @@ ${(fw.notes||'').trim()?`<section class="md">${md2html(fw.notes)}</section>`:''}
     h.classList.add('md-'+x.getAttribute('data-mode')); }; });
 })();
 <\/script>
-<script type="application/json" id="manual-data">${JSON.stringify({...d,faceplate:undefined,fpDesktop:d.fpDesktop&&{...d.fpDesktop,faceplate:undefined}}).replace(/</g,'\\u003c')}<\/script>
+<script type="application/json" id="manual-data">${JSON.stringify({...d,faceplate:undefined,drawing:undefined,fpDesktop:d.fpDesktop&&{...d.fpDesktop,faceplate:undefined}}).replace(/</g,'\\u003c')}<\/script>
 </body></html>`;
   return html;
 }

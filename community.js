@@ -128,7 +128,7 @@ function labelFileDoc(d, repo){
     customs:(s.customs||[]).filter(c=>c&&typeof c==='object').map(c=>({id:num(c.id), text:str(c.text,LIMITS.line), sub:str(c.sub,LIMITS.line2), x:num(c.x), y:num(c.y), style:customStyleOf(c.style,true)||undefined})),
     offsets:{phone:offs(s.offsets.phone), desktop:offs(s.offsets.desktop)}, emulator:emulatorOf(d.emulator, repo), modes:s.modes, device:s.device, oled:s.oled, listing:s.listing,
     // the creator's look, and their faceplate: a file in the repository (read by readRepoNow) or, in older files, the SVG itself
-    look:lookOf(d), faceplateFile:s.faceplateFile, faceplate: typeof s.faceplate==='string' && s.faceplate.trim().startsWith('<')? s.faceplate : '',
+    look:lookOf(d), faceplateFile:s.faceplateFile, faceplate: typeof s.faceplate==='string' && s.faceplate.trim().startsWith('<')? s.faceplate : '', drawingFile:s.drawingFile,
     fpStyle:safeFpStyle(d.fpStyle), fpDesktop:s.fpDesktop, fpLabels:s.fpLabels};
 }
 
@@ -138,7 +138,7 @@ function labelFileDoc(d, repo){
    3. the entry alone, with blank labels */
 const repoReads = {};
 const readRepo = p => repoReads[p.repo] ||= readRepoNow(p).catch(()=>({doc:communityDoc(p), source:'none', files:[]}));
-/* A label file's text as a doc, with its faceplate read by faceplate(path) and cleaned; null if it isn't one */
+/* A label file's text as a doc, with its faceplate and own drawing read by faceplate(path) and cleaned (the drawing in setOwnDrawing); null if it isn't one */
 async function labelDocOf(text, repo, faceplate){
   let d=null; try{ d=labelFileDoc(JSON.parse(text), repo); }catch(e){}
   if(!d) return null;
@@ -147,6 +147,7 @@ async function labelDocOf(text, repo, faceplate){
   const q=d.fpDesktop;   // the desktop layout's own art, if it has any
   if(q?.file && !q.faceplate) q.faceplate=await faceplate(q.file) || '';
   try{ if(q?.faceplate) q.faceplate=sanitizeFaceplate(q.faceplate); }catch(e){ q.faceplate=''; }
+  if(d.drawingFile) d.drawing=await faceplate(d.drawingFile) || '';
   return d;
 }
 async function readRepoNow(p){

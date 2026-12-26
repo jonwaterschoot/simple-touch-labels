@@ -28,6 +28,11 @@ const PLAY_LEVERS = {
   S07_S08: {w:40, h:94, rot:25, ends:['up','down']},
 };
 const FADER_RUN = [861, 618];   // fader cap centre at 0 and at 1 (panel units)
+const ownOn = ()=> drawingOf(V.theme)==='own';
+const ownBox = id=> ownOn()? own.box[id] : null;
+const faderRun = id=>{ const b=ownBox(id); return b? [b.y+b.h, b.y] : FADER_RUN; };   // an own drawing's fader: the track's ends
+/* a lever drawn elsewhere (own drawing) lies along its longer side, without a turn */
+const leverOf = id=>{ const b=own.moved && ownBox(id), L=PLAY_LEVERS[id]; return b? {w:b.w, h:b.h, rot:0, ends:L.ends} : L; };
 
 const STAGE_LABELS = {all:'All labels', nopads:'No pad labels', faceplate:'Faceplate', clean:'No labels'};   // the Labels button's views, in order (page toolbar and full screen)
 
@@ -529,9 +534,11 @@ const Play = (()=>{
      shape (light on hover, strong in use) and a glow on its label, in the table its row */
   let hovId=null;
   function shape(id){
-    const s=SLOT[id], L=PLAY_LEVERS[id];
+    const s=SLOT[id], L=PLAY_LEVERS[id]&&leverOf(id), b=ownBox(id);
+    if(b && /^P\d\d$/.test(id)) return ownCopy(id);
+    if(b && !L) return s.kind==='knob'||s.kind==='jack'? `<ellipse cx="${f1(b.x+b.w/2)}" cy="${f1(b.y+b.h/2)}" rx="${f1(b.w/2)}" ry="${f1(b.h/2)}"/>` : `<rect x="${f1(b.x)}" y="${f1(b.y)}" width="${f1(b.w)}" height="${f1(b.h)}"/>`;
     if(/^P\d\d$/.test(id)){
-      const polys= S.mod && S.polys || PAD_POLY[design.themes[V.theme].panel.drawing==='simple'? 'simple' : 'synthux'];
+      const polys= S.mod && S.polys || PAD_POLY[drawingOf(V.theme)!=='synthux'? 'simple' : 'synthux'];
       return `<polygon points="${polys[+id.slice(1)].map(p=>p.map(f1).join(',')).join(' ')}"/>`;
     }
     if(s.kind==='fader') return `<rect x="${f1(s.x-15)}" y="601" width="30" height="277" rx="15"/>`;
@@ -648,29 +655,44 @@ const Play = (()=>{
     return `M${f1(x0)} ${f1(y0)}A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${f1(x1)} ${f1(y1)}`;
   }
 
+  /* An own drawing's parts (core.js). A pad is touched and lit where its artwork is: ownCopy is that artwork, placed on the drawing. */
+  const ownPart=(id,state)=> S.own?.querySelector(state? `[data-part="${id}"][data-state="${state}"]` : `[data-part="${id}"]:not([data-state])`);
+  const hasState=(id,state)=> ownOn() && !!own.states[id]?.includes(state);
+  function ownCopy(id){
+    const root=S.svg||drawings()[0], n=root?.querySelector(`[data-own] [data-part="${id}"]:not([data-state])`); if(!n) return '';
+    const m=root.getScreenCTM().inverse().multiply(n.parentNode.getScreenCTM()), c=n.cloneNode(true);
+    c.querySelectorAll('[data-state]').forEach(e=>e.remove()); c.removeAttribute('data-part');
+    return `<g class="owncopy" transform="matrix(${[m.a,m.b,m.c,m.d,m.e,m.f].join(' ')})">${c.outerHTML}</g>`;
+  }
+  /* panel units to the units a part is drawn in */
+  const toPart=e=> e.parentNode.getScreenCTM().inverse().multiply(S.svg.getScreenCTM());
   function attach(fig){
-    S.svg=null; S.mod=null; labelClasses();   // the page set body's class anew
+    S.svg=null; S.mod=null; S.own=null; labelClasses();   // the page set body's class anew
     if(!showing()) return;
     const svg=fig.querySelector('svg'); if(!svg) return;
-    const art= design.themes[V.theme].panel.drawing!=='simple' && tagPadArt();
-    S.polys= PAD_POLY[art? 'synthux' : 'simple'];
+    S.svg=svg; S.own=svg.querySelector('[data-own]');
+    const art= drawingOf(V.theme)==='synthux' && tagPadArt();
+    S.polys= {...PAD_POLY[art? 'synthux' : 'simple']};
+    const pads=PAD_ORDER.filter(i=>!SLOT[padId(i)].gone);
+    if(S.own) for(const i of pads){ const b=ownBox(padId(i)); if(b) S.polys[i]=[[b.x,b.y],[b.x+b.w,b.y],[b.x+b.w,b.y+b.h],[b.x,b.y+b.h]]; }
     const pts=i=>S.polys[i].map(p=>p.map(f1).join(',')).join(' ');
     // On the drawing, under the labels: the pressed pads, the LED and the OLED
     let u='<g class="playov under"><defs><radialGradient id="playGlow"><stop offset="0" stop-color="#ff4a2f" stop-opacity=".85"/><stop offset="1" stop-color="#ff4a2f" stop-opacity="0"/></radialGradient></defs>';
-    for(const i of PAD_ORDER) u+=`<g data-padv="${i}"><polygon class="padfill" points="${pts(i)}"/>${art? `<use class="padart" href="#padArt-${padId(i)}"/>` : ''}</g>`;
-    { const l=SLOT.LED; u+=`<g data-led><circle class="glow" cx="${l.x}" cy="${l.y}" r="26"/><rect class="lit" x="${l.x-11}" y="${l.y-7}" width="22" height="14" rx="2"/></g>`; }
+    for(const i of pads) u+=`<g data-padv="${i}">${S.own && ownBox(padId(i))? (hasState(padId(i),'on')? '' : `<g class="padfill">${ownCopy(padId(i))}</g>`) : `<polygon class="padfill" points="${pts(i)}"/>`}${art? `<use class="padart" href="#padArt-${padId(i)}"/>` : ''}</g>`;
+    if(!SLOT.LED.gone && !hasState('LED','on')){ const l=SLOT.LED; u+=`<g data-led><circle class="glow" cx="${l.x}" cy="${l.y}" r="26"/><rect class="lit" x="${l.x-11}" y="${l.y-7}" width="22" height="14" rx="2"/></g>`; }
     if(S.source==='device'? S.oledRows : em()?.oled && S.oledOn)
       u+='<g class="oled"><rect class="bezel" rx="8"/><image data-oled preserveAspectRatio="xMidYMid meet"/></g>';
     u+='</g>';
     // On top of everything: the controls' positions and the hit areas
     let g='<g class="playov">';
-    for(const i of PAD_ORDER) g+=`<polygon class="pad" data-pad="${i}" points="${pts(i)}"><title>${padId(i)} · key ${esc(keyName(i))}</title></polygon>`;
-    for(const s of SLOTS.filter(s=>s.kind==='knob'))
-      g+=`<g data-knob="${s.id}"><path class="track" d="${arc(s.x,s.y,44,-KNOB_SWEEP,KNOB_SWEEP)}"/><path class="val"/><line class="ptr" x1="${s.x}" y1="${s.y}"/><circle class="hit knob" cx="${s.x}" cy="${s.y}" r="54"><title>${s.id} · drag up or down</title></circle></g>`;
-    for(const s of SLOTS.filter(s=>s.kind==='fader'))
-      g+=`<g data-fader="${s.id}"><rect class="val" x="${s.x-4}" width="8" rx="4"/><rect class="cap" x="${s.x-27}" width="54" height="24" rx="5"/><rect class="hit fader" x="${s.x-42}" y="${FADER_RUN[1]-30}" width="84" height="${FADER_RUN[0]-FADER_RUN[1]+60}"><title>${s.id}</title></rect></g>`;
-    for(const [id,L] of Object.entries(PLAY_LEVERS)){ const s=SLOT[id], long=Math.max(L.w,L.h), horiz=L.w>L.h, third=long/3;
-      g+=`<g data-lever="${id}" transform="translate(${s.x} ${s.y}) rotate(${L.rot})"><rect class="thumb" x="-13" y="-13" width="26" height="26" rx="6"/>`;
+    for(const i of pads){ const title=`<title>${padId(i)} · key ${esc(keyName(i))}</title>`;
+      g+= S.own && ownBox(padId(i))? `<g class="pad own" data-pad="${i}">${title}${ownCopy(padId(i))}</g>` : `<polygon class="pad" data-pad="${i}" points="${pts(i)}">${title}</polygon>`; }
+    for(const s of SLOTS.filter(s=>s.kind==='knob' && !s.gone))
+      g+=`<g data-knob="${s.id}"${hasState(s.id,'pointer')?' class="ownlive"':''}><path class="track" d="${arc(s.x,s.y,ringR(s),-KNOB_SWEEP,KNOB_SWEEP)}"/><path class="val"/><line class="ptr" x1="${s.x}" y1="${s.y}"/><circle class="hit knob" cx="${s.x}" cy="${s.y}" r="${f1(ringR(s)+10)}"><title>${s.id} · drag up or down</title></circle></g>`;
+    for(const s of SLOTS.filter(s=>s.kind==='fader' && !s.gone)){ const run=faderRun(s.id);
+      g+=`<g data-fader="${s.id}"${hasState(s.id,'cap')?' class="ownlive"':''}><rect class="val" x="${s.x-4}" width="8" rx="4"/><rect class="cap" x="${s.x-27}" width="54" height="24" rx="5"/><rect class="hit fader" x="${s.x-42}" y="${run[1]-30}" width="84" height="${run[0]-run[1]+60}"><title>${s.id}</title></rect></g>`; }
+    for(const id of Object.keys(PLAY_LEVERS)){ const s=SLOT[id], L=leverOf(id); if(s.gone) continue; const long=Math.max(L.w,L.h), horiz=L.w>L.h, third=long/3;
+      g+=`<g data-lever="${id}"${hasState(id,'centre')?' class="ownlive"':''} transform="translate(${s.x} ${s.y}) rotate(${L.rot})"><rect class="thumb" x="-13" y="-13" width="26" height="26" rx="6"/>`;
       [L.ends[0],'centre',L.ends[1]].forEach((pos,k)=>{ const a=-long/2+k*third-(k===0?10:0), len=third+(k!==1?10:0);
         g+= horiz? `<rect class="hit lever" data-pos="${pos}" x="${f1(a)}" y="${-L.h/2-10}" width="${f1(len)}" height="${L.h+20}"><title>${lab(s)}: ${pos}</title></rect>`
           : `<rect class="hit lever" data-pos="${pos}" x="${-L.w/2-10}" y="${f1(a)}" width="${L.w+20}" height="${f1(len)}"><title>${lab(s)}: ${pos}</title></rect>`; });
@@ -679,7 +701,7 @@ const Play = (()=>{
     const drawing=svg.querySelector(':scope > g[clip-path]');
     if(drawing) drawing.insertAdjacentHTML('afterend', u); else g=u+g;
     svg.insertAdjacentHTML('beforeend', g);
-    S.svg=svg; S.mod=svg;
+    S.mod=svg;
     for(const id of Object.keys(S.controls)) drawControl(id);
     for(const id of Object.keys(PLAY_LEVERS)) drawLever(id);
     for(const i of PAD_ORDER) drawPad(i);
@@ -689,21 +711,28 @@ const Play = (()=>{
     bind();
   }
 
+  /* the value ring: its radius outside the knob, 44 on the board's own knobs */
+  const ringR=s=> Math.round(knobR(s))+10;
+  const ownShow=(id,state,on)=>{ const n=ownPart(id,state); if(!n) return; if(on) n.removeAttribute('display'); else n.setAttribute('display','none'); };
   function drawControl(id){
     const s=SLOT[id], v=S.controls[id], g=S.mod?.querySelector(`[data-knob="${id}"],[data-fader="${id}"]`); if(!g) return;
     if(s.kind==='knob'){
-      const a=-KNOB_SWEEP+v*2*KNOB_SWEEP, [x,y]=polar(s.x,s.y,33,a);
-      g.querySelector('.val').setAttribute('d',arc(s.x,s.y,44,-KNOB_SWEEP,a));
+      const a=-KNOB_SWEEP+v*2*KNOB_SWEEP, [x,y]=polar(s.x,s.y,ringR(s)-11,a);
+      g.querySelector('.val').setAttribute('d',arc(s.x,s.y,ringR(s),-KNOB_SWEEP,a));
       const p=g.querySelector('.ptr'); p.setAttribute('x2',f1(x)); p.setAttribute('y2',f1(y));
+      const o=ownPart(id,'pointer');
+      if(o){ const b=ownBox(id), k=new DOMPoint(b.x+b.w/2,b.y+b.h/2).matrixTransform(toPart(o)); o.setAttribute('transform',`rotate(${f1(a)} ${k.x} ${k.y}) ${o.dataset.at??=o.getAttribute('transform')||''}`); }
     } else {
-      const y=FADER_RUN[0]+(FADER_RUN[1]-FADER_RUN[0])*v;
+      const run=faderRun(id), y=run[0]+(run[1]-run[0])*v, o=ownPart(id,'cap');
+      if(o){ const t=toPart(o); o.setAttribute('transform',`translate(${(0.5-v)*(run[0]-run[1])*t.c} ${(0.5-v)*(run[0]-run[1])*t.d}) ${o.dataset.at??=o.getAttribute('transform')||''}`); }
       g.querySelector('.cap').setAttribute('y',f1(y-12));
-      const r=g.querySelector('.val'); r.setAttribute('y',f1(y)); r.setAttribute('height',f1(Math.max(0,FADER_RUN[0]+12-y)));
+      const r=g.querySelector('.val'); r.setAttribute('y',f1(y)); r.setAttribute('height',f1(Math.max(0,run[0]+12-y)));
     }
   }
   function drawLever(id){
     const g=S.mod?.querySelector(`[data-lever="${id}"]`); if(!g) return;
-    const L=PLAY_LEVERS[id], pos=S.levers[id], k=[L.ends[0],'centre',L.ends[1]].indexOf(pos)-1, d=k*Math.max(L.w,L.h)/3;
+    const L=leverOf(id), pos=S.levers[id], k=[L.ends[0],'centre',L.ends[1]].indexOf(pos)-1, d=k*Math.max(L.w,L.h)/3;
+    if(hasState(id,'centre')) for(const p of [L.ends[0],'centre',L.ends[1]]) ownShow(id,p,p===pos);
     const r=g.querySelector('.thumb'); r.setAttribute('x', f1((L.w>L.h? d : 0)-13)); r.setAttribute('y', f1((L.w>L.h? 0 : d)-13));
   }
   /* pressed: the outline, a fill and (on the Synthux drawing) the pad's own lines, stronger the harder it is pressed */
@@ -711,10 +740,13 @@ const Play = (()=>{
     const el=S.mod?.querySelector(`[data-pad="${i}"]`), v=S.mod?.querySelector(`[data-padv="${i}"]`); if(!el || !v) return;
     const held=S.pads[i]??S.midiPads[i], f= held===undefined? S.glow[i] : Math.max(held, S.glow[i]??0), on=f!==undefined, art=v.querySelector('.padart');
     el.classList.toggle('on', on);
-    v.querySelector('.padfill').style.fillOpacity= on? ((art? 0.12 : 0.25)+(art? 0.25 : 0.5)*f).toFixed(2) : '';
+    ownShow(padId(i),'on',on);
+    const fill=v.querySelector('.padfill'); if(!fill) return;
+    if(fill.localName==='g') fill.style.opacity= on? (0.25+0.5*f).toFixed(2) : '';
+    else fill.style.fillOpacity= on? ((art? 0.12 : 0.25)+(art? 0.25 : 0.5)*f).toFixed(2) : '';
     if(art) art.style.opacity= on? (0.5+0.5*f).toFixed(2) : '';
   }
-  function setLed(on){ S.led=on; S.mod?.querySelector('[data-led]')?.classList.toggle('on',!!on); }
+  function setLed(on){ S.led=on; ownShow('LED','on',on); S.mod?.querySelector('[data-led]')?.classList.toggle('on',!!on); }
   /* the OLED's place and shape: the firmware's own rows once it has drawn, before that what the label file says */
   function placeOled(){
     const g=S.mod?.querySelector('g.oled'); if(!g) return;
@@ -794,12 +826,12 @@ const Play = (()=>{
       el.addEventListener('wheel',e=>{ e.preventDefault(); flash(id); setControl(id, S.controls[id]-Math.sign(e.deltaY)*0.02); },{passive:false});
     });
     m.querySelectorAll('.playov .hit.fader').forEach(el=>{ const id=el.parentNode.dataset.fader;
-      const at=e=>{ const p=svgPoint(S.svg,e); setControl(id,(FADER_RUN[0]-p.y)/(FADER_RUN[0]-FADER_RUN[1])); };
+      const at=e=>{ const p=svgPoint(S.svg,e); r=faderRun(id); setControl(id,(r[0]-p.y)/(r[0]-r[1])); };
       drag(el, e=>{ hot(id,true); buzz(e,12); at(e); return {k:Math.round(S.controls[id]*32)}; }, (e,c)=>{ at(e); tick(e,c,S.controls[id],32); }, ()=>hot(id,false));
       el.addEventListener('wheel',e=>{ e.preventDefault(); flash(id); setControl(id, S.controls[id]-Math.sign(e.deltaY)*0.02); },{passive:false});
     });
     // a lever: the third pressed, then sliding along it to the next position (a few units past the line, so it doesn't chatter)
-    m.querySelectorAll('.playov .hit.lever').forEach(el=>{ const g=el.parentNode, id=g.dataset.lever, L=PLAY_LEVERS[id];
+    m.querySelectorAll('.playov .hit.lever').forEach(el=>{ const g=el.parentNode, id=g.dataset.lever, L=leverOf(id);
       const order=[L.ends[0],'centre',L.ends[1]], b=Math.max(L.w,L.h)/6;
       drag(el, e=>{ setLever(id, el.dataset.pos); buzz(e,25); }, e=>{
         const p=svgPoint(g,e), at= L.w>L.h? p.x : p.y, k= at<-b? 0 : at>b? 2 : 1, cur=order.indexOf(S.levers[id]);
