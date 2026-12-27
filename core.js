@@ -23,6 +23,7 @@ const BUILD = '2';
    ============================================================ */
 const PANEL_BOX = {x:70, y:75, w:940, h:1475};
 const DEVICE = {x:93.67, y:97.61, w:894.14, h:1429.88, r:25.9};   // the device outline, a hair outside its stroke
+const OWN_EDGE = 20;   // how far an own drawing may reach outside the device, for an outline of its own
 const DESK = {colW:460, gap:36, maxLine:400};   // maxLine: widest single line before line 2 wraps
 const LIMITS = {line:20, line2:24, midi:40, name:40, author:60, version:16, desc:300, notes:8000};
 const MOD_MAX = 4;
@@ -915,7 +916,7 @@ const ownMissing=()=>SLOTS.filter(s=>!own.box[s.id] && !['jack','led'].includes(
 function ownSVG(id,q,x0,y0,x1,y1){
   const map=ownColoursOf(q.own), each= own.moved? null : simpleArt({...THEME_DEFAULT.dark.panel, ...q}).each;
   return `<rect x="${(x0-2).toFixed(1)}" y="${(y0-2).toFixed(1)}" width="${(x1-x0+4).toFixed(1)}" height="${(y1-y0+4).toFixed(1)}" fill="${T.bg}"/>`
-    +`<clipPath id="${id}"><rect x="${DEVICE.x}" y="${DEVICE.y}" width="${DEVICE.w}" height="${DEVICE.h}"/></clipPath>`
+    +`<clipPath id="${id}"><rect x="${DEVICE.x-OWN_EDGE}" y="${DEVICE.y-OWN_EDGE}" width="${DEVICE.w+2*OWN_EDGE}" height="${DEVICE.h+2*OWN_EDGE}"/></clipPath>`
     +`<g clip-path="url(#${id})" data-own="">${own.art.replace(OWN_FILL,(m,a,c)=>a+(map[c.toLowerCase()]||c))}${each? ownMissing().map(i=>each[i]).join('') : ''}</g>`;
 }
 /* The own drawing's template: every part in place, named, in the Simplified drawing's shapes. It is a working drawing as it is. */
