@@ -141,6 +141,7 @@ A panel drawing by the creator, in place of the Synthux or Simplified one. It is
 | `LED` | The Seed's LED | `LED_on` |
 | `IN`, `OUT` | The jacks, if their labels have to follow the drawing | — |
 
+- **Edge:** the device is the area `93.67 97.61 894.14 1429.88`. The drawing shows up to 20 units outside it, room for an outline. The rest is cut off.
 - **Names:** capitals don't matter. `P3`, `pad-p3` and `knob-s30` are read as `P03` and `S30`. The first layer with a name counts.
 - **States:** `_on` and the switch positions other than `_centre` are hidden until the control is used. A pad, LED, knob or fader without a state layer is lit in the reader's own colour.
 - **Places:** if every pad, knob, fader and switch covers its place on the board, labels sit at the board's places. If one is drawn elsewhere, all labels go to the middle of their parts, and a control that is not in the drawing has no label.
