@@ -138,6 +138,66 @@
       }
     },
     {
+      "id": "parceltouch",
+      "name": "ParcelTouch",
+      "author": "Jon Waterschoot",
+      "authorUrl": "https://github.com/jonwaterschoot",
+      "description": "Plays the instruments of ParcelTouch by itself, and is the controller and sound for the parcel sorting game in the browser.",
+      "repo": "https://github.com/jonwaterschoot/parceltouch",
+      "tags": [
+        "Synth",
+        "Generative",
+        "MIDI",
+        "Experimental"
+      ],
+      "labels": "file",
+      "version": "0.3.0",
+      "play": true,
+      "oled": true,
+      "look": true,
+      "modes": 3,
+      "listing": {
+        "image": "img/card.png",
+        "links": [
+          {
+            "url": "https://jonwaterschoot.github.io/parceltouch/",
+            "text": "Play the game"
+          },
+          {
+            "url": "https://jonwaterschoot.github.io/parceltouch/standalone.html",
+            "text": "Play it standalone"
+          }
+        ]
+      },
+      "theme": "dark",
+      "panel": {
+        "drawing": "own",
+        "frame": "#12130f",
+        "bg": "#605d5d",
+        "border": "#9b9797",
+        "top": "#0b0a0a",
+        "strip": "#d7d3d3",
+        "pad": "#f8f4f4",
+        "padtop": "#f8f4f4",
+        "shape": "#201e1d",
+        "ctlline": "#f3f2f2",
+        "mid": "#7d7979",
+        "jack": "#9b9797",
+        "sw": "#ec3013",
+        "line": "#201e1d",
+        "led": "#ec3013",
+        "fp": "#f3f2f2",
+        "leader": "#8f9180",
+        "ink": "#f3f2f2"
+      },
+      "site": "https://jonwaterschoot.github.io/parceltouch/",
+      "release": {
+        "tag": "v0.3.0",
+        "date": "2026-12-27",
+        "bins": 1
+      }
+    },
+    {
       "id": "terrarium",
       "name": "Terrarium",
       "author": "ymillion",
