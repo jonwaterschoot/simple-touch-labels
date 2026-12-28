@@ -151,7 +151,7 @@
         "Experimental"
       ],
       "labels": "file",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "play": true,
       "oled": true,
       "look": true,
@@ -192,8 +192,8 @@
       },
       "site": "https://jonwaterschoot.github.io/parceltouch/",
       "release": {
-        "tag": "v0.3.0",
-        "date": "2026-12-27",
+        "tag": "v0.4.0",
+        "date": "2026-12-28",
         "bins": 1
       }
     },
